@@ -32,6 +32,12 @@ void AHorrorPlayerController::OnPossess(APawn* aPawn)
 		// set up the UI for the character
 		if (AHorrorCharacter* HorrorCharacter = Cast<AHorrorCharacter>(aPawn))
 		{
+			// the UI only shows the stamina meter
+			if (!HorrorCharacter->UsesStamina())
+			{
+				return;
+			}
+
 			// create the UI
 			if (!HorrorUI)
 			{

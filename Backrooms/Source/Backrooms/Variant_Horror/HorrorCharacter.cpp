@@ -97,6 +97,13 @@ void AHorrorCharacter::DoEndSprint()
 
 void AHorrorCharacter::SprintFixedTick()
 {
+	// unrestricted sprint: only keep the speed in line with the sprint button
+	if (!bUseStamina)
+	{
+		GetCharacterMovement()->MaxWalkSpeed = bSprinting ? SprintSpeed : WalkSpeed;
+		return;
+	}
+
 	// are we out of recovery, still have stamina and are moving faster than our walk speed?
 	if (bSprinting && !bRecovering && GetVelocity().Length() > WalkSpeed)
 	{

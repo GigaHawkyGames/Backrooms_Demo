@@ -18,13 +18,16 @@ public class Backrooms : ModuleRules
 			"StateTreeModule",
 			"GameplayStateTreeModule",
 			"UMG",
-			"Slate"
+			"Slate",
+			"SlateCore",
+			"NavigationSystem"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] { });
 
 		PublicIncludePaths.AddRange(new string[] {
 			"Backrooms",
+			"Backrooms/Gameplay",
 			"Backrooms/Variant_Horror",
 			"Backrooms/Variant_Horror/UI",
 			"Backrooms/Variant_Shooter",

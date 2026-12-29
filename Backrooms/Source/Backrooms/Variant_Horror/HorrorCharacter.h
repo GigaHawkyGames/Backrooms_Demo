@@ -14,7 +14,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FSprintStateChangedDelegate, bool, b
 
 /**
  *  Simple first person horror character
- *  Provides stamina-based sprinting
+ *  Provides sprinting, optionally limited by stamina
  */
 UCLASS(abstract)
 class BACKROOMS_API AHorrorCharacter : public ABackroomsCharacter
@@ -26,6 +26,10 @@ class BACKROOMS_API AHorrorCharacter : public ABackroomsCharacter
 	USpotLightComponent* SpotLight;
 	
 protected:
+
+	/** Limits sprinting with a stamina meter. Off: the player can run without restrictions and no meter is shown */
+	UPROPERTY(EditAnywhere, Category="Sprint")
+	bool bUseStamina = false;
 
 	/** Fire weapon input action */
 	UPROPERTY(EditAnywhere, Category ="Input")
@@ -68,6 +72,9 @@ protected:
 	FTimerHandle SprintTimer;
 
 public:
+
+	/** True if sprinting is limited by the stamina meter */
+	bool UsesStamina() const { return bUseStamina; }
 
 	/** Delegate called when the sprint meter should be updated */
 	FUpdateSprintMeterDelegate OnSprintMeterUpdated;
