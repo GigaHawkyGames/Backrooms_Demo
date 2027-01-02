@@ -8,6 +8,10 @@
 
 DEFINE_LOG_CATEGORY(LogBRGameplay);
 
+// Decision of 2026-12-30: the game does not write or read saves. Everything is kept in memory while it is running. "Backrooms.SaveGames 1" turns the code on again.
+static TAutoConsoleVariable<int32> CVarSaveGames(TEXT("Backrooms.SaveGames"), 0, TEXT("0 = nothing is saved to disk (story kept in memory only), 1 = save and load work"));
+bool UBRNarrativeSubsystem::CanSave() { return CVarSaveGames.GetValueOnGameThread() != 0; }
+
 UBRNarrativeSubsystem* UBRNarrativeSubsystem::Get(const UObject* Context)
 {
 	const UWorld* World = Context ? Context->GetWorld() : nullptr;
@@ -131,7 +135,9 @@ void UBRNarrativeSubsystem::SendReply(FName Thread, const FBRPhoneReply& Reply)
 
 void UBRNarrativeSubsystem::MarkRead(FName Thread)
 {
-	for (FBRPhoneMessage& M : Messages) if (M.Thread == Thread) M.bRead = true;
+	bool bNew = false;
+	for (FBRPhoneMessage& M : Messages) if (M.Thread == Thread && !M.bRead) M.bRead = bNew = true;
+	if (bNew) RaiseEvent(FName(*(TEXT("Phone.Read.") + Thread.ToString())));
 }
 
 int32 UBRNarrativeSubsystem::CountUnread(FName Thread) const
@@ -144,6 +150,7 @@ int32 UBRNarrativeSubsystem::CountUnread(FName Thread) const
 // ---------------------------------------------------------------- Save
 bool UBRNarrativeSubsystem::SaveState(const FString& Slot)
 {
+	if (!CanSave()) return false;
 	Timers.Reset(); Places.Reset(); Notes.Reset();
 	OnBeforeSave.Broadcast();
 	UBRSaveGame* S = NewObject<UBRSaveGame>(this);
@@ -157,7 +164,7 @@ bool UBRNarrativeSubsystem::SaveState(const FString& Slot)
 
 bool UBRNarrativeSubsystem::LoadState(const FString& Slot)
 {
-	if (!UGameplayStatics::DoesSaveGameExist(Slot, 0)) return false;
+	if (!CanSave() || !UGameplayStatics::DoesSaveGameExist(Slot, 0)) return false;
 	const UBRSaveGame* S = Cast<UBRSaveGame>(UGameplayStatics::LoadGameFromSlot(Slot, 0));
 	if (!S) return false;
 	OnStateReset.Broadcast();
@@ -175,7 +182,7 @@ bool UBRNarrativeSubsystem::LoadState(const FString& Slot)
 	return true;
 }
 
-bool UBRNarrativeSubsystem::HasSave(const FString& Slot) { return UGameplayStatics::DoesSaveGameExist(Slot, 0); }
+bool UBRNarrativeSubsystem::HasSave(const FString& Slot) { return CanSave() && UGameplayStatics::DoesSaveGameExist(Slot, 0); }
 
 FString UBRNarrativeSubsystem::GetSavedLevel(const FString& Slot)
 {

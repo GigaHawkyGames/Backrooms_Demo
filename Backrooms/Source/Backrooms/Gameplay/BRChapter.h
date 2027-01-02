@@ -14,7 +14,7 @@ class UAnimSequenceBase;
 
 /**
  * Head and hair as a separate skeletal mesh. Attach it to the body mesh: it follows the pose of the body.
- * When the camera is inside the head (first person, wake up) it is hidden, but the shadow keeps it.
+ * When the camera is inside the head (first person, wake up) the player does not see it, but mirrors and the shadow keep it.
  */
 UCLASS(ClassGroup="Backrooms", meta=(BlueprintSpawnableComponent))
 class BACKROOMS_API UBRHeadComponent : public USkeletalMeshComponent
@@ -24,10 +24,15 @@ public:
 	UBRHeadComponent();
 	/** Hidden when the camera is closer than this to the head bone */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Head") float HideDistance = 34.f;
+	/** Skin seen in mirrors while the player looks through these eyes: the same textures without the light that goes through the skin. Empty: the normal skin */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Head") TObjectPtr<class UMaterialInterface> MirrorSkinMaterial;
 	virtual void OnRegister() override;
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 private:
 	TWeakObjectPtr<class USkeletalMesh> LeaderMesh;
+	bool bOutOfOwnSight = false;
+	void MirrorSkin(bool bOn);
+	UPROPERTY(Transient) TMap<int32, TObjectPtr<class UMaterialInterface>> Skin;
 };
 
 /** Character on show: standing, breathing. E turns it 90 degrees. Only for test levels. */
@@ -102,7 +107,8 @@ private:
 	FFoot Feet[2];
 	TWeakObjectPtr<class USkeletalMesh> Cached;
 	float Travelled = 0.f, Since = 0.f, LastHeight = 0.f, Frozen = 0.f;
-	int32 LastSide = -1, Ignored = 0;
+	int32 LastSide = -1, HeardSide = -1, Ignored = 0;
+	FVector2D HeardDir = FVector2D::ZeroVector;
 	TArray<FVector> History;
 	bool bWasFalling = false;
 	int32 Steps = 0;

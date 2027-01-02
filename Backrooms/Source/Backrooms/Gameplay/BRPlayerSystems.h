@@ -13,6 +13,7 @@ class ABRInspectable;
 class ABRMover;
 class ABRTimeCapsule;
 class SBRHud;
+class SBRFootageMenu;
 class SBRPhoneScreen;
 class UBRCamcorderComponent;
 class UBRCapsuleView;
@@ -40,11 +41,14 @@ public:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Systems") TObjectPtr<UBRHandsComponent> Hands;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Systems") TObjectPtr<UBRCamcorderComponent> Camcorder;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Systems") TObjectPtr<class UBRMicrophoneComponent> Microphone;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Systems") TObjectPtr<UBRCapsuleView> Capsule;
 
 	// --- Content
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Content") TObjectPtr<UBRObjectiveSet> Objectives;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Content") TObjectPtr<UBRPhoneData> PhoneData;
+	/** Key moments of this map that can be filmed (menu of the camcorder) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Content") TObjectPtr<class UBRFilmList> FilmList;
 	/** Legs of the player in this map: replaces only the animation blueprint named in LocomotionFor. Empty = the one of the character. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Content") TSubclassOf<class UAnimInstance> LocomotionClass;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Content") TSubclassOf<class UAnimInstance> LocomotionFor;
@@ -56,6 +60,10 @@ public:
 	/** Material of the phone screen slot, with a texture parameter called Screen */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Content") TObjectPtr<UMaterialInterface> PhoneScreenMaterial;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Content") FName PhoneScreenSlot = TEXT("Screen");
+	/** Item the player has to pick up before the phone can be used (key P). Empty = always in the pocket */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Content") FName PhoneItem;
+	/** Phone lying in the level until then: it buzzes there */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Content") TObjectPtr<class ABRInteractiveActor> PhoneProp;
 
 	/** Post process material that blurs everything behind the inspected object (parameter "Cut" = distance) */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Content") TObjectPtr<UMaterialInterface> InspectBlurMaterial;
@@ -96,6 +104,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Input") TObjectPtr<UInputAction> MapAction;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Input") TObjectPtr<UInputAction> NightAction;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Input") TObjectPtr<UInputAction> CrouchAction;
+	/** Keys that exist only while the camcorder is at the eye. They have priority over Mapping: Q, E and F go back to normal when it is lowered. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Input") TObjectPtr<UInputMappingContext> CamcorderMapping;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Input") TObjectPtr<UInputAction> MicrophoneAction;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Input") TObjectPtr<UInputAction> LeanLeftAction;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Input") TObjectPtr<UInputAction> LeanRightAction;
+	/** Recordings of the camcorder */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Input") TObjectPtr<UInputAction> FootageAction;
 	/** The look action the character already uses */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Input") TObjectPtr<UInputAction> LookAction;
 
@@ -107,6 +122,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Sound") TObjectPtr<USoundBase> PutDownSound;
 
 	// --- API for events, Blueprints and tests
+	/** "[Space] Skip" in the corner, for scenes that can be skipped */
+	void ShowSkip(float Seconds) { SkipTime = Seconds; }
+	float GetSkipAlpha() const { return FMath::Clamp(SkipTime / 0.5f, 0.f, 1.f); }
 	UFUNCTION(BlueprintCallable, Category="Backrooms") void ShowHint(FText Text, float Seconds = 2.6f);
 	UFUNCTION(BlueprintCallable, Category="Backrooms") void Fade(bool bToBlack, float Seconds);
 	UFUNCTION(BlueprintCallable, Category="Backrooms") void ShowTitle(FText Date, FText Title, float Seconds = 4.f);
@@ -118,6 +136,9 @@ public:
 	/** The character has several cameras: goes back to the first person one */
 	UFUNCTION(BlueprintCallable, Category="Backrooms") void UseFirstPerson();
 	UFUNCTION(BlueprintPure, Category="Backrooms") bool IsPlayerLocked() const { return bLockedByEvent; }
+	UFUNCTION(BlueprintPure, Category="Backrooms") bool HasPhone() const;
+	/** Walking around with nothing going on: no view open, no chore, no change of clothes, nobody talking */
+	UFUNCTION(BlueprintPure, Category="Backrooms") bool IsFree() const;
 	UFUNCTION(BlueprintCallable, Category="Backrooms") void BeginInspect(UBRItemData* Item, ABRInspectable* Source);
 	UFUNCTION(BlueprintCallable, Category="Backrooms") void BeginPeephole(ABRMover* Door);
 	UFUNCTION(BlueprintCallable, Category="Backrooms") void BeginCapsule(ABRTimeCapsule* Tin);
@@ -132,6 +153,7 @@ public:
 	void PlayItemSound(const UBRItemData* Item, bool bUp) const;
 	/** Leaves inspection, peephole, phone or panel */
 	UFUNCTION(BlueprintCallable, Category="Backrooms") void ReturnToGame();
+	UFUNCTION(BlueprintPure, Category="Backrooms") bool IsBodyShown() const { return HiddenBody.IsEmpty(); }
 	UFUNCTION(BlueprintPure, Category="Backrooms") EBRMode GetMode() const { return Mode; }
 
 	// The handlers of the keys. Public so that tests and other input devices can call them.
@@ -146,6 +168,18 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Backrooms|Input") void PressDebug();
 	UFUNCTION(BlueprintCallable, Category="Backrooms|Input") void PressMap();
 	UFUNCTION(BlueprintCallable, Category="Backrooms|Input") void PressNight();
+	UFUNCTION(BlueprintCallable, Category="Backrooms|Input") void PressMicrophone();
+	UFUNCTION(BlueprintCallable, Category="Backrooms|Input") void PressLeanLeft() { SetLean(false, true); }
+	UFUNCTION(BlueprintCallable, Category="Backrooms|Input") void ReleaseLeanLeft() { SetLean(false, false); }
+	UFUNCTION(BlueprintCallable, Category="Backrooms|Input") void PressLeanRight() { SetLean(true, true); }
+	UFUNCTION(BlueprintCallable, Category="Backrooms|Input") void ReleaseLeanRight() { SetLean(true, false); }
+	UFUNCTION(BlueprintCallable, Category="Backrooms|Input") void PressFootage();
+	UFUNCTION(BlueprintCallable, Category="Backrooms|Input") void PressLeft() { MoveFootage(-1, 0); }
+	UFUNCTION(BlueprintCallable, Category="Backrooms|Input") void PressRight() { MoveFootage(1, 0); }
+	UFUNCTION(BlueprintCallable, Category="Backrooms|Input") void PressUp();
+	UFUNCTION(BlueprintCallable, Category="Backrooms|Input") void PressDown();
+	UFUNCTION(BlueprintCallable, Category="Backrooms|Input") void PressUpLetter();
+	UFUNCTION(BlueprintCallable, Category="Backrooms|Input") void PressDownLetter();
 	UFUNCTION(BlueprintCallable, Category="Backrooms|Input") void PressCrouch() { bWantCrouch = bCrouchToggle ? !bWantCrouch : true; }
 	UFUNCTION(BlueprintCallable, Category="Backrooms|Input") void ReleaseCrouch() { if (!bCrouchToggle) bWantCrouch = false; }
 	UFUNCTION(BlueprintCallable, Category="Backrooms|Input") void Scroll(float Direction);
@@ -159,7 +193,7 @@ public:
 	bool IsReading() const { return bReading; }
 	bool HasInspectSource() const { return InspectSource != nullptr; }
 	UFUNCTION(BlueprintPure, Category="Backrooms") bool IsCamcorderEquipped() const;
-	/** At the eye, or on its way (key V and right mouse button) */
+	/** At the eye, or on its way (right mouse button) */
 	UFUNCTION(BlueprintPure, Category="Backrooms") bool IsCamcorderRaised() const;
 	/** Out of sight: both hands are free */
 	UFUNCTION(BlueprintPure, Category="Backrooms") bool IsCamcorderStowed() const;
@@ -168,6 +202,9 @@ public:
 	UFUNCTION(BlueprintPure, Category="Backrooms") bool IsStanding() const { return CrouchPose < 0.05f; }
 	UFUNCTION(BlueprintPure, Category="Backrooms") bool IsNightView() const;
 	UFUNCTION(BlueprintPure, Category="Backrooms") bool IsRecording() const;
+	UFUNCTION(BlueprintPure, Category="Backrooms") bool IsMicrophoneOn() const;
+	/** The keys of the camcorder are active (lean, night view, microphone) */
+	UFUNCTION(BlueprintPure, Category="Backrooms") bool HasCamcorderKeys() const { return bCamcorderKeys; }
 	UFUNCTION(BlueprintPure, Category="Backrooms") float GetZoom() const;
 	FText GetHint() const { return HintText; }
 	float GetHintAlpha() const { return FMath::Clamp(HintTime / 0.4f, 0.f, 1.f); }
@@ -182,6 +219,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Backrooms") void RestartTests(bool bObjectsOnly);
 	/** "Home", "List" or the id of the open conversation */
 	UFUNCTION(BlueprintPure, Category="Backrooms") FString GetPhonePage() const;
+	/** Page of the menu of recordings, empty when it is closed */
+	UFUNCTION(BlueprintPure, Category="Backrooms") FString GetFootagePage() const;
+	APawn* GetBoundPawn() const { return BoundPawn.Get(); }
 	/** Picture of the phone screen, for tests */
 	UFUNCTION(BlueprintPure, Category="Backrooms") UTextureRenderTarget2D* GetPhoneTarget() const { return PhoneTarget; }
 
@@ -197,7 +237,14 @@ protected:
 	void UpdateFocus();
 	void UpdateView(float DeltaSeconds);
 	void UpdateCrouch(float DeltaSeconds);
-	void UpdateZoom();
+	/** Post process of the moment: inspection, camcorder */
+	void UpdatePicture();
+	void UpdateCamcorderKeys();
+	void SetLean(bool bRight, bool bHeld);
+	void MoveFootage(int32 X, int32 Y);
+	void SelectFootage();
+	/** While something is looked at closely the own body and hands are not drawn for the player (their shadow stays) */
+	void ShowBody(bool bShow);
 	void ApplyClothes();
 	UFUNCTION() void HandleRestored();
 	void TakeInspected();
@@ -226,6 +273,7 @@ protected:
 	TWeakObjectPtr<APawn> BoundPawn;
 	TSharedPtr<SBRHud> Hud;
 	TSharedPtr<SBRPhoneScreen> PhoneScreen;
+	TSharedPtr<SBRFootageMenu> FootageMenu;
 	TSharedPtr<class FWidgetRenderer> PhoneRenderer;
 	float PhoneRedraw = 0.f;
 	TSharedPtr<SWidget> DebugPanel;
@@ -235,10 +283,12 @@ protected:
 	FQuat InspectTarget = FQuat::Identity;
 	float InspectDistance = 40.f, InspectZoom = 1.f;
 	bool bReading = false, bFlipping = false;
-	float BaseFOV = 90.f, PhoneRaise = 0.f, PictureState = 0.f;
+	float PhoneRaise = 0.f, PictureState = 0.f;
 	TWeakObjectPtr<ABRChore> Chore;
+	TArray<TWeakObjectPtr<UPrimitiveComponent>> HiddenBody;
 	UPROPERTY(Transient) TObjectPtr<class USkeletalMesh> DayMesh;
-	TWeakObjectPtr<class UCameraComponent> ZoomedCamera;
+	TWeakObjectPtr<class UBRCameraFeel> Feel;
+	bool bCamcorderKeys = false;
 	bool bLockedByEvent = false, bPawnBlocked = false, bWantCrouch = false;
 	/** 0 standing .. 1 crouched, as the body shows it */
 	float CrouchPose = 0.f;
@@ -247,7 +297,7 @@ protected:
 	bool bEyeMoved = false;
 	TMap<TWeakObjectPtr<class USpringArmComponent>, float> Booms;
 	FText HintText;
-	float HintTime = 0.f, ObjectivesTime = 0.f, NoticeTime = 0.f, BuzzTime = 0.f;
+	float SkipTime = 0.f, HintTime = 0.f, ObjectivesTime = 0.f, NoticeTime = 0.f, BuzzTime = 0.f;
 	float FadeAlpha = 0.f, FadeTarget = 0.f, FadeSpeed = 1.f;
 	float Eyelids = 0.f;
 	float TitleTime = 0.f, TitleLength = 1.f;

@@ -94,6 +94,7 @@ void ABRInteractiveActor::BeginPlay()
 		N->GetObjectState(Id, State); // the level may be loaded again in the same game
 	}
 	ApplyState(true);
+	if (!bInGame) { Interactable->bEnabled = false; SetActorPresent(this, false); }
 }
 
 void ABRInteractiveActor::EndPlay(const EEndPlayReason::Type Reason)

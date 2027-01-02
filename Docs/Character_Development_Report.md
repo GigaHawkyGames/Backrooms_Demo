@@ -1,6 +1,6 @@
 # V3: seis cabeças refeitas e três com cabelo novo
 
-29 de dezembro de 2026 · nível `/Game/Backrooms/Maps/Test/L_Character_Test_V3` · **aprovada a 29 de dezembro de 2026** · nada foi integrado no jogo.
+29 de dezembro de 2026 · nível `/Game/Backrooms/Maps/Characters/L_Character_Test_V3` · **aprovada a 29 de dezembro de 2026** · elenco integrado no jogo a 29 de dezembro de 2026.
 
 As versões anteriores continuam todas lá. A V3 está ao lado delas, cada personagem uma vez por versão, sem animações.
 
@@ -18,6 +18,35 @@ As versões anteriores continuam todas lá. A V3 está ao lado delas, cada perso
 | Melhor amigo, criança de 6 anos, menina de 9, mulher jovem, mulher de meia-idade, senhora idosa | Pele, olhos e cabelo refeitos a partir das tuas folhas. |
 
 O cabelo segue a tua dica: uma forma única com a textura da folha por cima, alguns relevos e a borda assente na pele.
+
+## Elenco escolhido
+
+Nível `/Game/Backrooms/Maps/Characters/L_Character_Cast`. A menina de 9 anos não entra no jogo; os ficheiros ficam guardados.
+
+| Personagem | Versão |
+|---|---|
+| Protagonista | V4.2 |
+| Melhor amigo | V3, provisório |
+| Criança de 6 anos, homem jovem, mulher jovem, homem e mulher de meia-idade, senhora idosa | V3 |
+| Rapaz A, casaco azul e verde | V3 |
+| Rapaz B, casaco vermelho e creme | V4.2, corpo `SK_NPC_09_Child12_B` |
+| Homem idoso | Anterior |
+
+![Os dois rapazes](Images/Character_V3/03_Two_Boys.jpg)
+
+### No jogo
+
+![Elenco no nível de teste](Images/Character_V3/04_In_Game.jpg)
+
+- Trocadas as cabeças em `BP_Companion_Friend`, `BP_TestPlayer` e `L_Gameplay_Test`. Corpos, animações e código não mudaram.
+- Testes no jogo: cabeças, escadas, conversa com o amigo, telemóvel e despertar. 53 verificações, nenhuma falha.
+- O Rapaz B ocupa o lugar da menina na zona 12. O objeto continua a chamar-se `Show_NPC_08_Child09`, porque os testes do gameplay o procuram por esse nome.
+- Cópias dos ficheiros de antes: `D:/_Blender&Assets/Blender/Characters/Faces/V3/Backup_Before_Integration_2026-12-29`.
+- Se o nível voltar a ser gerado com `ue_assets.py` ou `ue_nivel.py`, as cabeças antigas regressam. Para repor as novas, correr `Faces/V3/Scripts/f8/ue_integra.py`.
+
+## Por fazer no final do jogo
+
+- [ ] **Trocar o modelo do melhor amigo.** A V3 fica em uso só por enquanto.
 
 ## Dados
 
@@ -43,13 +72,13 @@ O cabelo segue a tua dica: uma forma única com a textura da folha por cima, alg
 
 # As outras dez personagens no estilo V4.2
 
-29 de dezembro de 2026 · nível `/Game/Backrooms/Maps/Test/L_Character_Test_V4_2_All` · **aguarda a tua aprovação** · melhor amigo e nove NPC.
+29 de dezembro de 2026 · nível `/Game/Backrooms/Maps/Characters/L_Character_Test_V4_2_All` · **aguarda a tua aprovação** · melhor amigo e nove NPC.
 
 Só mudam a cara, a cabeça e o cabelo. Corpos, roupa e esqueletos são os aprovados. Nada foi integrado no jogo.
 
 ## Como avaliar
 
-Abre `Content/Backrooms/Maps/Test/L_Character_Test_V4_2_All` e carrega em Play. Voas com `W A S D`, `E` e `Q`. Na sala "antes/depois", "antes" é o rosto anterior e "depois" é o novo. As salas seguintes têm luz quente, expressões a tocar e o exterior nublado, com alguns a andar e a correr.
+Abre `Content/Backrooms/Maps/Characters/L_Character_Test_V4_2_All` e carrega em Play. Voas com `W A S D`, `E` e `Q`. Na sala "antes/depois", "antes" é o rosto anterior e "depois" é o novo. As salas seguintes têm luz quente, expressões a tocar e o exterior nublado, com alguns a andar e a correr.
 
 As tuas folhas ao lado do jogo:
 
@@ -120,13 +149,13 @@ A fluidez, os LOD e a cabeça seguidora foram vistos antes do último ajuste, qu
 
 # V4.2 do protagonista: cara da V4, cabelo e sobrancelhas novos
 
-28 de dezembro de 2026 · nível `/Game/Backrooms/Maps/Test/L_Character_Test_V4_2` · **aprovada a 28 de dezembro de 2026** · só o protagonista.
+28 de dezembro de 2026 · nível `/Game/Backrooms/Maps/Characters/L_Character_Test_V4_2` · **aprovada a 28 de dezembro de 2026** · só o protagonista.
 
 A V4.1 foi recusada porque mudava demasiado a cara: clareava as sombras à volta dos olhos e do nariz e trocava as pestanas. A V4.2 parte dos ficheiros originais da V4.
 
 ## Como avaliar
 
-Abre `Content/Backrooms/Maps/Test/L_Character_Test_V4_2` e carrega em Play. Voas com `W A S D`, `E` e `Q`. Na sala inicial estão a V4 e a V4.2 lado a lado. É uma cópia do nível de teste, porque o original estava aberto no editor; o original ainda mostra a V4.1.
+Abre `Content/Backrooms/Maps/Characters/L_Character_Test_V4_2` e carrega em Play. Voas com `W A S D`, `E` e `Q`. Na sala inicial estão a V4 e a V4.2 lado a lado. É uma cópia do nível de teste, porque o original estava aberto no editor; o original ainda mostra a V4.1.
 
 Em cima a V4, em baixo a V4.2:
 
@@ -181,7 +210,7 @@ Importação, 4 LOD e 52 expressões sem falhas. Vistos em jogo: frente, 45°, p
 
 # V4 do protagonista: estilo alternativo da cabeça
 
-28 de dezembro de 2026 · nível `/Game/Backrooms/Maps/Test/L_Character_Test` · **aguarda a tua aprovação** · só o protagonista foi alterado; o melhor amigo e os NPCs estão como estavam.
+28 de dezembro de 2026 · nível `/Game/Backrooms/Maps/Characters/L_Character_Test` · **aguarda a tua aprovação** · só o protagonista foi alterado; o melhor amigo e os NPCs estão como estavam.
 
 > A V4.2 (acima) mantém esta cara. As imagens abaixo são da primeira entrega.
 
@@ -256,7 +285,7 @@ A V4 custa cerca de 0,15 ms por cabeça; a anterior, cerca de 0,26 ms. Pele e ca
 | O quê | Onde |
 |---|---|
 | Malha, materiais e texturas | `Content/Backrooms/Characters/Faces/V4/` |
-| Nível | `Content/Backrooms/Maps/Test/L_Character_Test` |
+| Nível | `Content/Backrooms/Maps/Characters/L_Character_Test` |
 | Blender, FBX, texturas, scripts, referências | `D:\_Blender&Assets\Blender\Characters\Faces\V4\` |
 
 Nada foi integrado no jogo nem enviado para o Git.
@@ -265,7 +294,7 @@ Nada foi integrado no jogo nem enviado para o Git.
 
 # Relatório das personagens: rostos, cabelos e expressões
 
-27 de dezembro de 2026 · Unreal Engine 5.8 · nível `/Game/Backrooms/Maps/Test/L_Character_Test` · aguarda a tua aprovação · nada foi integrado no jogo nem enviado para o Git.
+27 de dezembro de 2026 · Unreal Engine 5.8 · nível `/Game/Backrooms/Maps/Characters/L_Character_Test` · aguarda a tua aprovação · nada foi integrado no jogo nem enviado para o Git.
 
 ## 1. Resumo
 
@@ -275,7 +304,7 @@ Sem fotografias, a teu pedido: o antes/depois vê-se na primeira sala do nível.
 
 ## 2. Como avaliar
 
-1. Abre `Content/Backrooms/Maps/Test/L_Character_Test` e carrega em Play.
+1. Abre `Content/Backrooms/Maps/Characters/L_Character_Test` e carrega em Play.
 2. Voa com `W A S D` e o rato. `E` sobe, `Q` desce. Podes encostar a câmara a cada rosto.
 3. Percorre as cinco zonas:
 
@@ -322,7 +351,7 @@ O protagonista, o melhor amigo e a senhora idosa têm mais detalhe do que os res
 |---|---|
 | Malhas, materiais, texturas, animações | `Content/Backrooms/Characters/Faces/` |
 | Materiais e câmara do nível de teste | `Content/Backrooms/Dev/Tests/CharacterFaces/` |
-| Nível | `Content/Backrooms/Maps/Test/L_Character_Test` |
+| Nível | `Content/Backrooms/Maps/Characters/L_Character_Test` |
 | Blender, FBX, texturas, scripts | `D:\_Blender&Assets\Blender\Characters\Faces\` |
 
 ## 6. Dados técnicos

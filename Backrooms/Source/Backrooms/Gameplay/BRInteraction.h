@@ -65,6 +65,8 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Interaction") TObjectPtr<UBRInteractableComponent> Interactable;
 	/** Save id. Empty = level name + actor name */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="State") FName PersistentId;
+	/** Off: the object stays in the level but is not part of the game (not seen, not usable). Nothing is lost: turn it on again. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="State") bool bInGame = true;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Sound") TObjectPtr<USoundAttenuation> Attenuation;
 
 	static FName MakeId(const AActor* Actor, FName Override);

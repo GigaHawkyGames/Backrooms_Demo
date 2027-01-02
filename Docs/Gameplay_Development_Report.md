@@ -1,10 +1,132 @@
-# Relatório de desenvolvimento: correções de gameplay (V5)
+# Relatório de desenvolvimento do gameplay
 
-28 de dezembro de 2026 · Unreal Engine 5.8 · nível `/Game/Backrooms/Maps/Test/L_Gameplay_Test` · nada foi integrado no mapa principal, nada foi enviado para o Git.
+30 de dezembro de 2026 · Unreal Engine 5.8 · nível `/Game/Backrooms/Maps/Chapter1/L_Gameplay_Test` · nada foi integrado no mapa principal, nada foi enviado para o Git.
 
 Outros documentos: [guia dos sistemas](Gameplay_Systems.md) · [créditos de áudio](Audio_Credits.md) · [como trocar as imagens pretas](Photo_Replacement_Guide.md).
 
-## 1. Resumo
+## 0. Câmara de filmar V2 (30 de dezembro de 2026)
+
+Instalada em `L_Gameplay_Test`, **aprovada a 30 de dezembro**. Não foi integrada no Capítulo 1: nem o mapa principal nem o `L_Home_Integration` foram alterados. O código e o `BP_PlayerSystems` são partilhados, por isso a câmara nova também aparece se jogares o `L_Home_Integration`.
+
+Vídeo de demonstração, sem som: [Camcorder_V2_Demo.mp4](Images/Camcorder_V2/Camcorder_V2_Demo.mp4). O vídeo e as imagens abaixo são de antes das correções seguintes.
+
+![Levantar a câmara](Images/Camcorder_V2/01_Raise.jpg)
+
+### Momentos relevantes e menu de gravações (30 de dezembro, primeira versão)
+
+**Estado da instalação:** instalada em `L_Gameplay_Test` e **aprovada por ti** a 30 de dezembro. Para depois: reduzir o espaço das gravações (200 a 450 MB por minuto). O R também abre o menu nos mapas do Capítulo 1, porque o código e o `BP_PlayerSystems` são partilhados, mas lá não há momentos marcados.
+
+![Círculo de gravação, subida da câmara, vídeo e menu](Images/Camcorder_V2/08_Recordings.jpg)
+
+| Pedido | Como ficou |
+|---|---|
+| Aviso de algo relevante | A câmara começa a gravar sozinha e um círculo vermelho enche em volta do centro enquanto o objeto está na imagem. No fim o círculo desaparece, aparece uma câmara pequena com «SAVED» e volta a STANDBY |
+| Guardado na câmara | O vídeo é o que se viu no visor, com visão noturna e zoom. Tamanho completo (até 1920 × 1080), 30 imagens por segundo, sem som |
+| Animação de acesso | R: a câmara sai dos olhos, sobe à frente do peito, só com a mão direita, e o ecrã aproxima-se até encher a vista. Cerca de 1,3 s. Ao fechar volta para onde estava |
+| Menu | «Key moments», com «?» até serem gravados, e «My recordings». Lista, reprodução, pausa, anterior e seguinte |
+
+Teclas no menu: WASD, setas ou roda escolhem; E ou botão esquerdo toca e pausa; Q ou botão direito volta; F muda de lista; R fecha.
+
+**Segunda versão (30 de dezembro):** sem braço esquerdo ao abrir o menu, e vídeos com a qualidade do visor. Antes eram reduzidos a 640 × 360, 15 por segundo, e o menu aplicava as cores duas vezes. Diferença média entre a imagem gravada e a do menu, em 255: 1,6 com luz (antes 10,8) e 1,1 às escuras (antes 7,1).
+
+**Limites desta versão:** as gravações perdem-se ao fechar o jogo; os cinco momentos e os títulos do nível de testes são provisórios; nenhum momento da história foi marcado.
+
+**Medido no projeto:** 46 verificações novas e 138 antigas passam na segunda versão (141 na primeira). Duas das antigas (mão da câmara) falharam quando corriam dois jogos ao mesmo tempo e passaram sozinhas: 0 falhas em 180 amostras. O teste usa uma janela de 0,12 s, curta demais abaixo de uns 15 fotogramas por segundo. Segunda versão em 1080p, na zona 20: 8,4 a 8,9 ms por imagem com o visor, 9,1 a gravar, 8,1 no menu e 8,3 a reproduzir.
+
+### Correções depois do teu primeiro teste (30 de dezembro)
+
+| Problema | Causa | Correção |
+|---|---|---|
+| A mão desaparecia, sobretudo ao olhar para cima | O corpo deixava de ser desenhado quando a mão saía da caixa que o envolve, e a câmara ficava para trás do olhar | Mão e câmara acompanham o olhar até 85° e são sempre desenhadas |
+| Marca Panasonic | Texturas do modelo original | Apagada do corpo, frente, ecrã, objetiva, correia, bateria e etiquetas, com os logótipos SD, MultiMediaCard, MiniDV, i.LINK, MPEG4 e e.cam. Ficam só palavras genéricas |
+| Lanterna na personagem, a piscar | A luz estava presa à cabeça e batia na mão. Cada vez que o ecrã pequeno atualizava, a sombra da mão e da câmara desaparecia durante um fotograma | A lanterna da cabeça está desligada. A luz sai da frente da câmara de filmar. As sombras das luzes das salas também deixaram de piscar |
+| Duas mãos na câmara | — | Só a direita. A esquerda anda e corre com o corpo |
+| Interface pequena | — | Cantos e linha de baixo 65 % maiores. O zoom à direita e as ajudas das teclas ficaram iguais |
+
+A luz só existe com a câmara na mão, e a visão noturna apaga-a enquanto a tens levantada. Ajusta-se em `Light Lumens`, no componente `Camcorder` do `BP_PlayerSystems` (0 desliga). `Two Hands` volta a pôr as duas mãos. A lanterna da cabeça só é desligada nos mapas com o `BP_PlayerSystems`: no `L_Neighborhood` continua como estava.
+
+### Controlos
+
+| Tecla | Câmara levantada | Câmara em baixo |
+|---|---|---|
+| Botão direito | Baixar | Levantar |
+| Botão esquerdo | Gravar ou parar | — |
+| Roda | Zoom, 1× a 6× | — |
+| F | Visão noturna | Segunda ação, como antes |
+| V | Microfone direcional | — |
+| Q / E (manter) | Inclinar para a esquerda ou direita | Voltar / usar, como antes |
+
+O V deixou de levantar a câmara e o N deixou de ser a visão noturna. As teclas da câmara estão num contexto próprio, o `IMC_Camcorder`, que só está ativo com ela levantada.
+
+### O que mudou
+
+| Pedido | Como ficou |
+|---|---|
+| Levantar e baixar | A câmara sobe num arco, o ecrã fica à frente dos olhos e a imagem dele cresce até encher a vista. 0,46 s a subir, 0,42 s a baixar. Pode ser interrompida a meio |
+| Mãos a abanar ao olhar para baixo | Corrigido. A mão direita fica presa à câmara, em primeira e terceira pessoa e na sombra. Vês o corpo, os pés e o braço esquerdo a andar, sem o braço da câmara |
+| Movimento da imagem | Respiração, passos e inércia ligeiros, com estabilizador. Mais forte a correr, mais baixo agachado |
+| Inclinar | Até 34 cm para o lado e 9°. Para antes de atravessar paredes |
+| Interface | Original, com o aspeto de uma câmara digital barata de 2012: tempo, STANDBY/REC, bateria, zoom, níveis L/R, data. As ajudas das teclas aparecem só nas três primeiras vezes |
+| Imagem | Grão digital, vinheta e exposição ligeiros. Sem efeito de cassete. Os visuais `Cinematic` e `Nostalgia` ficam por baixo, sem alterações |
+| Visão noturna | Luz infravermelha simulada, de curto alcance, com grão e adaptação ao ligar |
+| Microfone | Realça o que está à frente e baixa o que está atrás, com compressor para não saturar. Os níveis L/R mexem com o som do jogo |
+
+A bateria mostrada é fixa: não há consumo. Não há gravação em disco nem puzzles.
+
+![Visão noturna e inclinação](Images/Camcorder_V2/02_Night_Lean.jpg)
+
+![Olhar para baixo, zoom e terceira pessoa](Images/Camcorder_V2/03_LookDown_Zoom_ThirdPerson.jpg)
+
+### Como testar
+
+1. Abre `L_Gameplay_Test` e apanha a câmara na zona 5 (ou usa o painel, F6).
+2. Vai à zona **20. CAMCORDER**, a norte do pátio, pela abertura no muro.
+3. Tem uma sala com luz forte, uma de meia-luz, uma porta verdadeira, um corredor escuro com aberturas (Q e E), uma sala grande às escuras com pilares e degraus (F) e seis fontes de som (V).
+4. Levanta e baixa a câmara a andar, a correr, agachado e a olhar para os pés. A tecla C mostra-te de fora.
+
+### Testes
+
+| Teste | Resultado |
+|---|---|
+| Subir e baixar, teclas, corpo, no projeto verdadeiro | 37 certas, 0 falhas |
+| Câmara, escuro e inspeção (testes antigos), no projeto verdadeiro | 66 certas, 0 falhas |
+| Telemóvel, conversa e portas, no projeto verdadeiro | 35 certas, 0 falhas |
+| Cápsula, no projeto verdadeiro, antes das correções | 57 certas, 0 falhas |
+| Câmara no `L_Home_Integration`, só na rua | 3 certas, 0 falhas |
+| Noite, inclinar, andar, correr, agachar, escadas, na cópia de trabalho com o mesmo código | 0 falhas |
+| Correções acima (mão, luz, câmara V2), na cópia com o mesmo código | 60 certas, 0 falhas |
+| Som, na cópia, antes dos últimos acertos de imagem | 10 certas, 0 falhas |
+
+- **Movimento medido da vista:** a andar, 1 cm de altura e 0,3°; a correr, 1,7 cm e 1,5°.
+- **Microfone medido:** o mesmo som passa de −63 para −19 dB à frente e de −66 para −57 atrás. Com tudo a tocar, o pico fica em −16 dB.
+- **Falhas que já existiam**, confirmadas também na versão anterior: o teste `eventos` espera a gravação em disco, que está desligada; o teste `comer` espera a maçã, que também está.
+
+### Desempenho (1080p, RTX 4060, média em ms)
+
+| Situação | Pátio antes | Pátio agora | Sala escura antes | Sala escura agora |
+|---|---|---|---|---|
+| Câmara em baixo | 7,5 | 8,2 | 8,0 | 7,8 |
+| Levantada | 7,4 | 7,7 | 7,4 | 7,6 |
+| Com visão noturna | 7,6 | 7,9 | 7,1 | 7,4 |
+| Com noite e microfone | — | 7,7 | — | 7,2 |
+
+Cerca de 0,7 ms a mais, no pior caso. Com a câmara em baixo há imagens isoladas até 14 ms (1 em cada 20), provavelmente por o ecrã pequeno ter agora a mesma luz da cena.
+
+### Assets e código
+
+- **Novos:** `IMC_Camcorder`, `IA_Microphone`, `IA_LeanLeft`, `IA_LeanRight`, `M_Camcorder_Picture_02`, `M_Camcorder_Through`, `BRCameraFeel`, `BRMicrophone`.
+- **Alterados:** `L_Gameplay_Test`, `BP_PlayerSystems`, `IMC_Gameplay`, `IA_NightView`, as cinco atenuações `SA_…` (para o microfone não mudar o som normal), `BRCamcorder`, `BRHands`, `BRPlayerSystems`, `BRHud`, `Backrooms.Build.cs`.
+- As animações da câmara são calculadas em código, por cima das que já tinhas. Não há ficheiros de animação novos nem alterados. O modelo é o mesmo da Fase 1, com as texturas sem marcas (`T_Camcorder_Body_05_…` e `T_Camcorder_Battery_05_…`).
+- Ajustes no componente `Camcorder` do `BP_PlayerSystems`: `Raise Seconds`, `Lean Angle`, `Lean Offset`, `Stabilizer`, `Grain`, `Vignette`.
+
+### Limitações
+
+- **Não ouço os sons.** O microfone foi medido, mas és tu quem tem de o avaliar.
+- Levantar, baixar, gravar, carregar nos botões e apanhar continuam sem som, à espera dos teus ficheiros. Só o zoom se ouve.
+- No último instante da subida, o ecrã é um pouco mais claro e granulado do que a imagem cheia. Nota-se mais às escuras.
+- Testado no jogo a correr a partir do editor. Não foi feita versão empacotada.
+
+## 1. Resumo da V5 (28 de dezembro)
 
 Os problemas que apontaste depois de testares a V3 estão corrigidos no nível de testes, à espera da tua avaliação. O pão com e sem manteiga ficou de fora, como pediste.
 

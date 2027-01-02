@@ -13,6 +13,7 @@
 ABRCompanion::ABRCompanion()
 {
 	PrimaryActorTick.bCanEverTick = true;
+	GetMesh()->bEnableUpdateRateOptimizations = true; // far away it is animated fewer times per second
 	GetCapsuleComponent()->InitCapsuleSize(25.f, 88.f);
 	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block); // seen by the interaction ray
 	GetMesh()->SetRelativeLocationAndRotation(FVector(0, 0, -90.f), FRotator(0, -90.f, 0));
@@ -33,6 +34,7 @@ void ABRCompanion::BeginPlay()
 {
 	Super::BeginPlay();
 	StartTransform = GetActorTransform();
+	if (IsHidden()) GetCharacterMovement()->DisableMovement();
 	Id = ABRInteractiveActor::MakeId(this, NAME_None);
 	Interactable->SetOption(EBRInputSlot::Primary, NSLOCTEXT("Backrooms", "Talk", "Talk"));
 	Interactable->OnInteract.AddDynamic(this, &ABRCompanion::HandleTalk);
@@ -43,6 +45,12 @@ void ABRCompanion::EndPlay(const EEndPlayReason::Type Reason)
 {
 	if (UBRNarrativeSubsystem* N = UBRNarrativeSubsystem::Get(this)) { N->OnStateReset.RemoveAll(this); N->OnStateRestored.RemoveAll(this); N->OnBeforeSave.RemoveAll(this); }
 	Super::EndPlay(Reason);
+}
+
+float ABRCompanion::Away(const AActor* Other) const
+{
+	const FVector D = Other->GetActorLocation() - GetActorLocation();
+	return D.Size2D() + FMath::Max(0.f, FMath::Abs(D.Z) - 60.f) * 1.3f;
 }
 
 void ABRCompanion::SetMode(EBRCompanionMode NewMode, AActor* Destination)
@@ -93,7 +101,7 @@ void ABRCompanion::OpenDoorAhead(const FVector& Where)
 	GetWorld()->SweepMultiByObjectType(Hits, From, From + Dir * 150.f, FQuat::Identity, FCollisionObjectQueryParams(FCollisionObjectQueryParams::AllObjects), FCollisionShape::MakeSphere(14.f), Q);
 	for (const FHitResult& H : Hits) if (ABRMover* D = Cast<ABRMover>(H.GetActor()))
 	{
-		if (D->MoveType == EBRMoveType::Rotate && !D->IsOpen() && !D->IsLocked() && D->bCanKnock) { D->SetOpen(true); Door = D; DoorTime = 0.f; return; }
+		if (D->MoveType == EBRMoveType::Rotate && !D->IsOpen() && !D->IsLocked() && (D->bCanKnock || D->bPassage)) { D->SetOpen(true); Door = D; DoorTime = 0.f; return; }
 	}
 }
 
@@ -117,13 +125,27 @@ void ABRCompanion::Face(const FVector& Where, float DeltaSeconds)
 	SetActorRotation(R);
 }
 
+/** Nobody sees it: no animation, no steps, no head. The state of the story is not here, so nothing is lost */
+void ABRCompanion::Sleep(bool bSleep)
+{
+	if (bSleep == bAsleep) return;
+	bAsleep = bSleep;
+	SetActorTickInterval(bSleep ? 0.1f : 0.f);
+	TInlineComponentArray<UActorComponent*> All(this);
+	for (UActorComponent* C : All) if (C->IsA<USkeletalMeshComponent>() || C->IsA<UBRHeadComponent>() || C->IsA<UBRFootstepComponent>()) C->SetComponentTickEnabled(!bSleep);
+}
+
 void ABRCompanion::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
 	AAIController* AI = Cast<AAIController>(GetController());
 	if (!Player || !AI) return;
-	const float ToPlayer = FVector::Dist2D(Player->GetActorLocation(), GetActorLocation());
+	// not in the story yet: no floor under the feet, because it has no collision either
+	Sleep(IsHidden());
+	if (IsHidden()) { if (GetCharacterMovement()->MovementMode != MOVE_None) GetCharacterMovement()->DisableMovement(); return; }
+	if (GetCharacterMovement()->MovementMode == MOVE_None) GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+	const float ToPlayer = Away(Player);
 
 	const AActor* Target = nullptr;
 	float Accept = 40.f;
@@ -137,7 +159,7 @@ void ABRCompanion::Tick(float DeltaSeconds)
 	else if ((Mode == EBRCompanionMode::WalkTo || Mode == EBRCompanionMode::Lead) && Goal.IsValid() && !bArrived)
 	{
 		GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
-		if (FVector::Dist2D(Goal->GetActorLocation(), GetActorLocation()) < 60.f)
+		if (FVector::Dist2D(Goal->GetActorLocation(), GetActorLocation()) < 60.f && FMath::Abs(Goal->GetActorLocation().Z - GetActorLocation().Z) < 150.f)
 		{
 			bArrived = true; bHolding = false;
 			if (UBRNarrativeSubsystem* N = UBRNarrativeSubsystem::Get(this)) N->RaiseEvent(ArrivedEvent);

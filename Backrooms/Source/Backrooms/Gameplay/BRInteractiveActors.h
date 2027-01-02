@@ -51,6 +51,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Lock") FText LockedHint;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Lock") FName LockedEvent;
 
+	/** Door between two places although nobody knocks on it: the NPCs open it on their way */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Movement") bool bPassage = false;
+
 	/** Shows "Knock" on F: three knocks */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Knock") bool bCanKnock = false;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Knock") int32 KnockCount = 3;

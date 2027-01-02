@@ -15,6 +15,17 @@
 // ================================================================ Actions
 bool UBRAction_Delay::IsDone(float Elapsed) { return Elapsed >= Seconds; }
 
+bool UBRAction_WaitFree::IsDone(float Elapsed)
+{
+	const ABRPlayerSystems* P = ABRPlayerSystems::Get(this);
+	if (!P) return true;
+	if (!P->IsFree()) { FreeSince = -1.f; return false; }
+	if (FreeSince < 0.f) FreeSince = Elapsed;
+	return Elapsed - FreeSince >= Calm;
+}
+
+void UBRAction_OpenPhone::Start(ABREventSequence* Seq) { if (ABRPlayerSystems* P = ABRPlayerSystems::Get(this)) if (P->GetMode() == EBRMode::Normal) P->PressPhone(); }
+
 void UBRAction_SetFlags::Start(ABREventSequence* Seq) { if (UBRNarrativeSubsystem* N = UBRNarrativeSubsystem::Get(this)) N->ApplyFlags(Flags); }
 void UBRAction_RaiseEvent::Start(ABREventSequence* Seq) { if (UBRNarrativeSubsystem* N = UBRNarrativeSubsystem::Get(this)) N->RaiseEvent(Event); }
 
@@ -146,7 +157,7 @@ bool UBRAction_NPC::IsDone(float Elapsed)
 void UBRAction_Save::Start(ABREventSequence* Seq)
 {
 	UBRNarrativeSubsystem* N = UBRNarrativeSubsystem::Get(this);
-	if (!N) return;
+	if (!N || !UBRNarrativeSubsystem::CanSave()) return;
 	if (bLoad) { N->LoadState(Slot); return; }
 	N->SetObjectState(Seq->GetId(), -1); // otherwise loading would run the save again
 	N->SaveState(Slot);

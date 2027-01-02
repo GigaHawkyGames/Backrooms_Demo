@@ -41,6 +41,29 @@ public:
 	virtual bool IsDone(float Elapsed) override;
 };
 
+/** Holds the sequence until nothing else is going on (inspection, chore, phone, dialogue...), so that no moment of the story is missed */
+UCLASS(meta=(DisplayName="Wait until the player is free"))
+class UBRAction_WaitFree : public UBRAction
+{
+	GENERATED_BODY()
+public:
+	/** Seconds without interruption */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Action") float Calm = 1.f;
+	virtual void Start(ABREventSequence* Seq) override { FreeSince = -1.f; }
+	virtual bool IsDone(float Elapsed) override;
+private:
+	float FreeSince = -1.f;
+};
+
+/** Takes the phone out of the pocket, as with the key P */
+UCLASS(meta=(DisplayName="Open phone"))
+class UBRAction_OpenPhone : public UBRAction
+{
+	GENERATED_BODY()
+public:
+	virtual void Start(ABREventSequence* Seq) override;
+};
+
 UCLASS(meta=(DisplayName="Set flags"))
 class UBRAction_SetFlags : public UBRAction
 {

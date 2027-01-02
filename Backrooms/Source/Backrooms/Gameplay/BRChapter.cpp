@@ -1,4 +1,5 @@
 #include "BRChapter.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Animation/AnimSequenceBase.h"
 #include "BRDialogueComponent.h"
 #include "BRNarrativeSubsystem.h"
@@ -46,7 +47,36 @@ void UBRHeadComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActo
 	const APlayerCameraManager* Cam = UGameplayStatics::GetPlayerCameraManager(this, 0);
 	if (!Leader || !Cam) return;
 	const bool bInside = FVector::DistSquared(Cam->GetCameraLocation(), Leader->GetBoneLocation(TEXT("head"))) < FMath::Square(HideDistance);
-	if (bInside != bHiddenInGame) SetHiddenInGame(bInside);
+	// the own head: only the eyes of the player do not see it, so it still shows in mirrors and in the shadow. Any other head disappears
+	const bool bOwn = Cam->GetViewTarget() == GetOwner();
+	if (bInside && bOwn)
+	{
+		if (!bOutOfOwnSight && !bOwnerNoSee) { SetOwnerNoSee(true); bOutOfOwnSight = true; MirrorSkin(true); }
+	}
+	else if (bOutOfOwnSight) { SetOwnerNoSee(false); bOutOfOwnSight = false; MirrorSkin(false); }
+	const bool bHide = bInside && !bOwn;
+	if (bHide != bHiddenInGame) SetHiddenInGame(bHide);
+}
+
+void UBRHeadComponent::MirrorSkin(bool bOn)
+{
+	// ray traced reflections let too much light through the skin (red patches). Only in the mirror: the materials themselves stay as they are
+	if (!bOn)
+	{
+		for (const TPair<int32, TObjectPtr<UMaterialInterface>>& P : Skin) SetMaterial(P.Key, P.Value);
+		Skin.Reset();
+		return;
+	}
+	if (!MirrorSkinMaterial) return;
+	for (int32 i = 0; i < GetNumMaterials(); ++i)
+	{
+		UMaterialInterface* M = GetMaterial(i);
+		if (!M || !M->GetShadingModels().HasShadingModel(MSM_PreintegratedSkin)) continue;
+		UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(MirrorSkinMaterial, this);
+		D->K2_CopyMaterialInstanceParameters(M); // same textures and values, simpler skin
+		Skin.Add(i, M);
+		SetMaterial(i, D);
+	}
 }
 
 // ================================================================ Display
@@ -169,7 +199,9 @@ void UBRFootstepComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 		if (F.Swing < 0.09f || AnkleSpeed > Ref * 0.5f || H > Last + 0.4f) continue;
 		F.bDown = true; F.Swing = 0.f;
 		// one contact = one step, and the feet take turns. Anything else (change of direction, blends) is not a step
-		if (!bMoving || Since < Gap || (LastSide == s && Since < 1.6f * Expected)) { ++Ignored; if (Since < Gap) LastSide = s; continue; } // both feet at once: one sound, and the next one belongs to the other foot
+		// after a quick change of direction the foot that was heard last does not sound again right away, even if the other one was skipped in between
+		const bool bTurned = FVector2D::DotProduct(HeardDir, FVector2D(C->GetVelocity()).GetSafeNormal()) < 0.5;
+		if (!bMoving || Since < Gap || (LastSide == s && Since < 1.6f * Expected) || (HeardSide == s && Since < (bTurned ? 0.66f : 0.55f))) { ++Ignored; if (Since < Gap) LastSide = s; continue; } // both feet at once: one sound, and the next one belongs to the other foot
 		LastHeight = H; LastSide = s;
 		Step(C, W, Speed, false);
 	}
@@ -184,6 +216,7 @@ void UBRFootstepComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 void UBRFootstepComponent::Step(const ACharacter* C, FVector Foot, float Speed, bool bLanded)
 {
 	Since = 0.f; Travelled = 0.f; ++Steps;
+	HeardSide = LastSide; HeardDir = FVector2D(C->GetVelocity()).GetSafeNormal();
 	if (History.Num() > 400) History.RemoveAt(0, 200);
 	History.Add(FVector(GetWorld()->GetTimeSeconds(), LastSide, LastHeight));
 	const float Run = FMath::Clamp((Speed - 170.f) / 200.f, 0.f, 1.f);

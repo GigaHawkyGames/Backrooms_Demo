@@ -85,6 +85,8 @@ public:
 	UBRPhoneData* GetPhoneData() const { return PhoneData; }
 
 	// --- Save
+	/** Off by default: see the console variable Backrooms.SaveGames */
+	UFUNCTION(BlueprintPure, Category="Backrooms|Save") static bool CanSave();
 	UFUNCTION(BlueprintCallable, Category="Backrooms|Save") bool SaveState(const FString& Slot);
 	UFUNCTION(BlueprintCallable, Category="Backrooms|Save") bool LoadState(const FString& Slot);
 	UFUNCTION(BlueprintPure, Category="Backrooms|Save") static bool HasSave(const FString& Slot);

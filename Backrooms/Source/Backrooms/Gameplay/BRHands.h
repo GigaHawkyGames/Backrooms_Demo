@@ -129,15 +129,25 @@ public:
 	/** Where the body animation has the palm now */
 	FTransform GetRestPalm(bool bRight) const { return Rest[bRight ? 1 : 0]; }
 
+	/** Degrees the back bends to the side (camcorder); positive = right */
+	void SetLean(float Degrees) { Lean = Degrees; }
+	/** A second mesh that copies the finished pose, with the right arm out of the way and, if asked, also the left one */
+	void Mirror(USkeletalMeshComponent* Copy, bool bLeftArm) { Twin = Copy; bTwinLeft = bLeftArm; }
+
 	/** Called once per frame, when camera and body are final */
 	void Update(USkeletalMeshComponent* Body, const FTransform& View, float DeltaSeconds);
 	/** Largest distance (cm) the arms did not reach in the last frame; for the tests */
+	/** The head bone of the finished pose (previous image), in the space of the body: follows the crouch and the lean */
+	FVector GetHead() const { return HeadAt; }
+	bool HasHead() const { return Head >= 0 && !HeadAt.IsZero(); }
 	UFUNCTION(BlueprintPure, Category="Hands") float GetMissedReach() const { return Missed; }
 	UFUNCTION(BlueprintPure, Category="Hands") UBRPourComponent* GetWater() const { return Water; }
 
 private:
 	struct FArm { int32 Clavicle = -1, Upper = -1, Lower = -1, Hand = -1; int32 Finger[5][3]; FQuat Palm = FQuat::Identity; float PalmOffset = 6.f; bool bOk = false; };
 	void Cache(USkeletalMesh* Mesh);
+	/** Bends the back, with everything above it */
+	void Bend(TArray<FTransform>& Pose, const FReferenceSkeleton& Ref, const FTransform& BodyWorld) const;
 	FTransform Resolve(const FBRHandKey& Key, bool bRight, bool bHand, const TArray<FTransform>& PropsNow) const;
 	void Sample(const TArray<FBRHandKey>& Keys, bool bRight, bool bHand, const TArray<FTransform>& PropsNow, FTransform& Out, FBRFingers& Fingers, float& Weight) const;
 	void Solve(TArray<FTransform>& Pose, const FReferenceSkeleton& Ref, const FArm& Arm, bool bRight, const FTarget& T, const FTransform& BodyWorld);
@@ -149,6 +159,13 @@ private:
 	UPROPERTY(Transient) TObjectPtr<USoundAttenuation> SoundAttenuation;
 	TWeakObjectPtr<AActor> Object, Tool;
 	TWeakObjectPtr<USkeletalMesh> Cached;
+	TWeakObjectPtr<USkeletalMeshComponent> Twin;
+	/** Vertebrae, and the pose before and after bending: a pose that was not evaluated again must not be bent twice */
+	int32 Back[3] = { -1, -1, -1 }, Head = -1;
+	FVector HeadAt = FVector::ZeroVector;
+	TArray<FTransform> Straight, Bent;
+	float Lean = 0.f;
+	bool bTwinLeft = true;
 	FArm Arms[2];
 	FTarget Wanted[2];
 	FTransform Rest[2];

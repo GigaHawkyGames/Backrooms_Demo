@@ -4,6 +4,7 @@
 #include "BRInteractiveActors.h"
 #include "BRNarrativeSubsystem.h"
 #include "BRPlayerSystems.h"
+#include "BRZones.h"
 #include "EngineUtils.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Input/SButton.h"
@@ -36,6 +37,7 @@ FText SBRDebugPanel::Status() const
 	T += TEXT("\nRUNNING SEQUENCES\n");
 	for (TActorIterator<ABREventSequence> It(S->GetWorld()); It; ++It)
 		if (It->IsRunning()) T += FString::Printf(TEXT("%s: step %d/%d, %.0f s\n"), *It->Label, It->GetActionIndex() + 1, It->Actions.Num(), It->GetElapsed());
+	if (const ABRZoneDirector* Z = ABRZoneDirector::Get(S.Get())) T += TEXT("\n") + Z->Describe();
 	T += TEXT("\nOBJECT STATES\n");
 	Keys.Reset();
 	N->GetObjectStates().GetKeys(Keys);
@@ -111,10 +113,10 @@ void SBRDebugPanel::Construct(const FArguments& Args)
 							+ SScrollBox::Slot()[Header(TEXT("TESTS  (F6 closes)"))]
 							+ SScrollBox::Slot()[Button(TEXT("Restart all tests"), [this] { if (S.IsValid()) S->RestartTests(false); })]
 							+ SScrollBox::Slot()[Button(TEXT("Reset objects only (keeps story variables)"), [this] { if (S.IsValid()) S->RestartTests(true); })]
-							+ SScrollBox::Slot()[Button(TEXT("Save state"), [this, Story] { if (Story()) { const bool b = Story()->SaveState(TEXT("GameplayTest")); S->ShowHint(FText::FromString(b ? TEXT("State saved") : TEXT("Save failed"))); } })]
-							+ SScrollBox::Slot()[Button(TEXT("Load state"), [this, Story] { if (Story()) { const bool b = Story()->LoadState(TEXT("GameplayTest")); S->ShowHint(FText::FromString(b ? TEXT("State restored") : TEXT("No saved state"))); } })]
+							+ SScrollBox::Slot()[SNew(SBox).Visibility_Lambda([] { return UBRNarrativeSubsystem::CanSave() ? EVisibility::Visible : EVisibility::Collapsed; })[Button(TEXT("Save state"), [this, Story] { if (Story()) { const bool b = Story()->SaveState(TEXT("GameplayTest")); S->ShowHint(FText::FromString(b ? TEXT("State saved") : TEXT("Save failed"))); } })]]
+							+ SScrollBox::Slot()[SNew(SBox).Visibility_Lambda([] { return UBRNarrativeSubsystem::CanSave() ? EVisibility::Visible : EVisibility::Collapsed; })[Button(TEXT("Load state"), [this, Story] { if (Story()) { const bool b = Story()->LoadState(TEXT("GameplayTest")); S->ShowHint(FText::FromString(b ? TEXT("State restored") : TEXT("No saved state"))); } })]]
 							+ SScrollBox::Slot()[Button(TEXT("Skip current wait (60 s timer...)"), [this] { for (TActorIterator<ABREventSequence> It(S->GetWorld()); It; ++It) It->SkipWait(); })]
-							+ SScrollBox::Slot()[Button(TEXT("Complete all four morning activities"), [Story] { if (Story()) for (const FBRObjective& O : TArray<FBRObjective>(Story()->GetObjectives())) if (O.bOptional) Story()->CompleteObjective(O.Id); })]
+							+ SScrollBox::Slot()[Button(TEXT("Complete all the morning activities"), [Story] { if (Story()) for (const FBRObjective& O : TArray<FBRObjective>(Story()->GetObjectives())) if (O.bOptional) Story()->CompleteObjective(O.Id); })]
 							+ SScrollBox::Slot().Padding(0, 12, 0, 0)[Header(TEXT("OBJECTIVES  (click changes the state)"))]
 							+ SScrollBox::Slot()[SAssignNew(Objectives, SVerticalBox)]
 						]

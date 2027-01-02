@@ -187,6 +187,10 @@ void UBRHandsComponent::Cache(USkeletalMesh* Mesh)
 	const FReferenceSkeleton& Ref = Mesh->GetRefSkeleton();
 	TArray<FTransform> C = Ref.GetRefBonePose();
 	for (int32 i = 1; i < C.Num(); ++i) C[i] = C[i] * C[Ref.GetParentIndex(i)];
+	Straight.Reset(); Bent.Reset();
+	const TCHAR* Bones[3] = { TEXT("spine_01"), TEXT("spine_02"), TEXT("spine_03") };
+	for (int32 k = 0; k < 3; ++k) Back[k] = Ref.FindBoneIndex(Bones[k]);
+	Head = Ref.FindBoneIndex(TEXT("head"));
 	for (int32 s = 0; s < 2; ++s)
 	{
 		FArm& A = Arms[s];
@@ -273,9 +277,29 @@ void UBRHandsComponent::Solve(TArray<FTransform>& Pose, const FReferenceSkeleton
 			// position: parent joint already bent
 			const FTransform Parent = j == 0 ? Pose[A.Hand] : Pose[A.Finger[f][j - 1]];
 			const FVector Loc = Parent.TransformPosition(Bind[B].GetLocation());
-			const FTransform Bent((Pose[A.Hand].GetRotation() * Acc * NewBind.GetRotation()).GetNormalized(), Loc, Old[B].GetScale3D());
+			const FTransform Curved((Pose[A.Hand].GetRotation() * Acc * NewBind.GetRotation()).GetNormalized(), Loc, Old[B].GetScale3D());
 			const FTransform Free = Local(B) * Parent;
-			Pose[B] = FTransform(FQuat::Slerp(Free.GetRotation(), Bent.GetRotation(), W), FMath::Lerp(Free.GetLocation(), Loc, W), Old[B].GetScale3D());
+			Pose[B] = FTransform(FQuat::Slerp(Free.GetRotation(), Curved.GetRotation(), W), FMath::Lerp(Free.GetLocation(), Loc, W), Old[B].GetScale3D());
+		}
+	}
+}
+
+void UBRHandsComponent::Bend(TArray<FTransform>& Pose, const FReferenceSkeleton& Ref, const FTransform& W) const
+{
+	// around the direction the player looks at, on the floor
+	const FVector Ahead = W.InverseTransformVectorNoScale(FRotationMatrix(FRotator(0, ViewNow.Rotator().Yaw, 0)).GetUnitAxis(EAxis::X)).GetSafeNormal();
+	TArray<uint8> Above; Above.SetNumZeroed(Pose.Num());
+	for (int32 k = 0; k < 3; ++k)
+	{
+		const int32 B = Back[k];
+		if (B < 0) continue;
+		const FQuat Q(Ahead, FMath::DegreesToRadians(-Lean / 3.f)); // counted against the clock when seen from ahead
+		const FVector At = Pose[B].GetLocation();
+		FMemory::Memzero(Above.GetData(), Above.Num());
+		for (int32 i = B; i < Pose.Num(); ++i)
+		{
+			Above[i] = i == B || (Ref.GetParentIndex(i) >= 0 && Above[Ref.GetParentIndex(i)]);
+			if (Above[i]) Pose[i] = FTransform((Q * Pose[i].GetRotation()).GetNormalized(), At + Q.RotateVector(Pose[i].GetLocation() - At), Pose[i].GetScale3D());
 		}
 	}
 }
@@ -332,12 +356,46 @@ void UBRHandsComponent::Update(USkeletalMeshComponent* Body, const FTransform& V
 		}
 	}
 	else if (Water && Water->GetDropsInAir() + Water->GetFlow() > 0.f) Water->Advance(FTransform(FVector(0, 0, 1e4)), false, DeltaSeconds);
-	if ((Wanted[0].Weight > 0.001f && Arms[0].bOk) || (Wanted[1].Weight > 0.001f && Arms[1].bOk))
+	const FReferenceSkeleton& Ref = Mesh->GetRefSkeleton();
+	const bool bArms = (Wanted[0].Weight > 0.001f && Arms[0].bOk) || (Wanted[1].Weight > 0.001f && Arms[1].bOk), bLean = FMath::Abs(Lean) > 0.05f && Back[0] >= 0;
+	USkeletalMeshComponent* Copy = Twin.Get();
+	if (bArms || bLean || Copy)
 	{
 		TArray<FTransform> Pose = Now;
-		for (int32 s = 0; s < 2; ++s) if (Wanted[s].Weight > 0.001f && Arms[s].bOk) Solve(Pose, Mesh->GetRefSkeleton(), Arms[s], s == 1, Wanted[s], W);
+		if (bLean)
+		{
+			const int32 B = Back[2] >= 0 ? Back[2] : Back[0];
+			if (Bent.Num() == Pose.Num() && Bent[B].Equals(Pose[B], 1e-5)) Pose = Straight; else Straight = Pose;
+			Bend(Pose, Ref, W);
+			Bent = Pose;
+		}
+		else Bent.Reset();
+		if (Head >= 0) HeadAt = Pose[Head].GetLocation();
+		const TArray<FTransform> Before = Copy ? Pose : TArray<FTransform>();
+		for (int32 s = 0; s < 2; ++s) if (Wanted[s].Weight > 0.001f && Arms[s].bOk) Solve(Pose, Ref, Arms[s], s == 1, Wanted[s], W);
+		if (Copy && Copy->GetEditableComponentSpaceTransforms().Num() == Pose.Num())
+		{
+			// an arm that holds the camcorder is behind the lens: here it goes behind the back, where the player cannot see it, and the shoulder stays whole
+			TArray<FTransform> Own = Before;
+			const FRotationMatrix Way(FRotator(0, View.Rotator().Yaw, 0));
+			const FVector Ahead = Way.GetUnitAxis(EAxis::X), Side = Way.GetUnitAxis(EAxis::Y);
+			for (int32 s = 0; s < 2; ++s)
+			{
+				if (!Arms[s].bOk) continue;
+				if (s == 0 && bTwinLeft) { if (Wanted[0].Weight > 0.001f) Solve(Own, Ref, Arms[0], false, Wanted[0], W); continue; }
+				const float Sign = s ? 1.f : -1.f;
+				FTarget T;
+				T.Weight = 1.f; T.Fingers = Wanted[s].Fingers;
+				T.Palm = FTransform(FRotationMatrix::MakeFromXZ(FVector(0, 0, -1) - Ahead * 0.3f, Side * Sign).ToQuat(), W.TransformPosition(Own[Arms[s].Upper].GetLocation()) + FVector(0, 0, -46.f) - Ahead * 21.f - Side * Sign * 7.f);
+				Solve(Own, Ref, Arms[s], s == 1, T, W);
+			}
+			Copy->GetEditableComponentSpaceTransforms() = MoveTemp(Own);
+			static_cast<BRHands::FBody*>(Copy)->Commit();
+		}
 		Body->GetEditableComponentSpaceTransforms() = MoveTemp(Pose);
 		static_cast<BRHands::FBody*>(Body)->Commit();
 	}
+	else if (Head >= 0) HeadAt = Now[Head].GetLocation();
 	Wanted[0] = Wanted[1] = FTarget();
+	Lean = 0.f;
 }

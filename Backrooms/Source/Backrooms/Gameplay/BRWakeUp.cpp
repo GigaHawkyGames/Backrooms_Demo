@@ -160,7 +160,7 @@ void ABRWakeUp::Play()
 	UpdateCamera();
 	PC->SetViewTarget(this);
 	if (ABRAlarmClock* A = Alarm.Get()) A->StartRinging();
-	if (P) P->SetEyelids(Eyelids.Num() ? Eyelids[0].Y : 0.f);
+	if (P) { P->SetEyelids(Eyelids.Num() ? Eyelids[0].Y : 0.f); P->ShowSkip(6.f); }
 	SetActorTickEnabled(true);
 }
 
@@ -176,6 +176,7 @@ void ABRWakeUp::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	if (!bPlaying) { SetActorTickEnabled(false); return; }
 	if (!Body.IsValid()) { Finish(false); return; }
+	if (const APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0)) if (PC->WasInputKeyJustPressed(EKeys::SpaceBar)) { Skip(); return; }
 	const float T = GetTime();
 	UpdateCamera();
 	if (ABRPlayerSystems* P = ABRPlayerSystems::Get(this))
@@ -191,6 +192,17 @@ void ABRWakeUp::Tick(float DeltaSeconds)
 	for (; Sounds.IsValidIndex(NextSound) && T >= Sounds[NextSound].Time; ++NextSound)
 		if (Sounds[NextSound].Sound) UGameplayStatics::PlaySound2D(this, Sounds[NextSound].Sound, Sounds[NextSound].Volume);
 	if (T >= BodyAnim->GetPlayLength() - 0.01f) Finish(true);
+}
+
+void ABRWakeUp::Skip()
+{
+	if (!bPlaying) return;
+	Finish(true);
+	// straight to the player's camera: a short fade hides the cut from the bed
+	APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0);
+	if (!PC || !PC->GetPawn()) return;
+	PC->SetViewTarget(PC->GetPawn());
+	if (PC->PlayerCameraManager) PC->PlayerCameraManager->StartCameraFade(1.f, 0.f, 0.6f, FLinearColor::Black);
 }
 
 void ABRWakeUp::Finish(bool bRaiseEvent)
@@ -213,7 +225,7 @@ void ABRWakeUp::Finish(bool bRaiseEvent)
 		}
 	}
 	Body.Reset();
-	if (ABRPlayerSystems* P = ABRPlayerSystems::Get(this)) { P->SetEyelids(0.f); P->SetPlayerLocked(false); }
+	if (ABRPlayerSystems* P = ABRPlayerSystems::Get(this)) { P->SetEyelids(0.f); P->ShowSkip(0.f); P->SetPlayerLocked(false); }
 	ShowOpenBed();
 	if (!bRaiseEvent) return;
 	if (UBRNarrativeSubsystem* N = UBRNarrativeSubsystem::Get(this)) N->RaiseEvent(FinishedEvent);

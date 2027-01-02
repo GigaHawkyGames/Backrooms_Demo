@@ -84,6 +84,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Wake up") void Play();
 	/** Ends now and gives the control back */
 	UFUNCTION(BlueprintCallable, Category="Wake up") void Finish(bool bRaiseEvent = true);
+	/** Same end as the whole animation, without the rest of it. Key: Space */
+	UFUNCTION(BlueprintCallable, Category="Wake up") void Skip();
 	UFUNCTION(BlueprintPure, Category="Wake up") bool IsPlaying() const { return bPlaying; }
 	UFUNCTION(BlueprintPure, Category="Wake up") float GetTime() const;
 	virtual void Tick(float DeltaSeconds) override;

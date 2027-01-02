@@ -250,6 +250,12 @@ void ABRMover::ApplyState(bool bInstant)
 		GetWorld()->OverlapMultiByObjectType(Hits, T.GetLocation(), T.GetRotation(), Objects,
 			FCollisionShape::MakeBox(Blocker->GetScaledBoxExtent()), FCollisionQueryParams(SCENE_QUERY_STAT(BRMoverStart), false, this));
 		for (const FOverlapResult& H : Hits) if (H.GetComponent()) IgnoredWhileMoving.Add(H.GetComponent());
+		// nor does the piece of furniture it closes against, even when the leaf comes from outside
+		Hits.Reset();
+		const FTransform Shut = Blocker->GetRelativeTransform() * PivotAt(0.f) * GetActorTransform();
+		GetWorld()->OverlapMultiByObjectType(Hits, Shut.GetLocation(), Shut.GetRotation(), FCollisionObjectQueryParams(ECC_WorldStatic),
+			FCollisionShape::MakeBox(Blocker->GetScaledBoxExtent()), FCollisionQueryParams(SCENE_QUERY_STAT(BRMoverShut), false, this));
+		for (const FOverlapResult& H : Hits) if (H.GetComponent() && H.GetComponent()->Mobility == EComponentMobility::Static) IgnoredWhileMoving.Add(H.GetComponent());
 		// changing direction halfway: the other rhythm starts from the same place
 		if (bClosing == IsOpen())
 		{

@@ -39,6 +39,7 @@ private:
 	TSharedRef<SWidget> MakeObjectives();
 	TSharedRef<SWidget> MakeInspect();
 	TSharedRef<SWidget> MakeDialogue();
+	TSharedRef<SWidget> MakeDecision();
 	TWeakObjectPtr<ABRPlayerSystems> S;
 	TStrongObjectPtr<UTexture2D> Hole;
 	FSlateBrush HoleBrush;

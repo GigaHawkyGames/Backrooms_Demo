@@ -20,10 +20,11 @@ public class Backrooms : ModuleRules
 			"UMG",
 			"Slate",
 			"SlateCore",
-			"NavigationSystem"
+			"NavigationSystem",
+			"AudioMixer"
 		});
 
-		PrivateDependencyModuleNames.AddRange(new string[] { });
+		PrivateDependencyModuleNames.AddRange(new string[] { "RHI", "RenderCore", "Renderer", "ImageWrapper" });
 
 		PublicIncludePaths.AddRange(new string[] {
 			"Backrooms",

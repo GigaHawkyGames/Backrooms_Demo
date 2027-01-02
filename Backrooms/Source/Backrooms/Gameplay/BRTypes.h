@@ -38,7 +38,7 @@ UENUM(BlueprintType)
 enum class EBRInputSlot : uint8 { Primary, Secondary };
 
 UENUM(BlueprintType)
-enum class EBRMode : uint8 { Normal, Inspect, Phone, Peephole, Debug, Capsule };
+enum class EBRMode : uint8 { Normal, Inspect, Phone, Peephole, Debug, Capsule, Footage };
 
 USTRUCT(BlueprintType)
 struct FBRPhoneMessage

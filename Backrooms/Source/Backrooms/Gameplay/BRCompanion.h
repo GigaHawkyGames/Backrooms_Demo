@@ -59,6 +59,9 @@ protected:
 	void OpenDoorAhead(const FVector& Where);
 	void Face(const FVector& Where, float DeltaSeconds);
 
+	/** Distance over the floor; a different floor of the building counts as far away */
+	float Away(const AActor* Other) const;
+
 	EBRCompanionMode Mode = EBRCompanionMode::Wait;
 	TWeakObjectPtr<AActor> Goal;
 	/** Door being opened: waits for it, and steps back if it opens towards the companion */
@@ -70,4 +73,6 @@ protected:
 	bool bArrived = false;
 	bool bHolding = false;
 	bool bMoving = false;
+	void Sleep(bool bSleep);
+	bool bAsleep = false;
 };

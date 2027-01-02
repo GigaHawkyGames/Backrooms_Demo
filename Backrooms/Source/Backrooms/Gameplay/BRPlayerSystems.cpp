@@ -1,5 +1,7 @@
 #include "BRPlayerSystems.h"
 #include "BRCamcorder.h"
+#include "BRCameraFeel.h"
+#include "BRMicrophone.h"
 #include "BRLocomotion.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -12,6 +14,8 @@
 #include "BRDebugPanel.h"
 #include "BRDialogueComponent.h"
 #include "BREvents.h"
+#include "BRFootage.h"
+#include "BRFootageMenu.h"
 #include "BRHud.h"
 #include "BRInteractiveActors.h"
 #include "BRNarrativeSubsystem.h"
@@ -64,6 +68,7 @@ ABRPlayerSystems::ABRPlayerSystems()
 	Hands->SetupAttachment(ViewRoot);
 	Camcorder = CreateDefaultSubobject<UBRCamcorderComponent>(TEXT("Camcorder"));
 	Camcorder->SetupAttachment(ViewRoot);
+	Microphone = CreateDefaultSubobject<UBRMicrophoneComponent>(TEXT("Microphone"));
 	Capsule = CreateDefaultSubobject<UBRCapsuleView>(TEXT("CapsuleView"));
 	Capsule->SetupAttachment(ViewRoot);
 	InspectLamp = CreateDefaultSubobject<UPointLightComponent>(TEXT("InspectLamp"));
@@ -101,6 +106,7 @@ void ABRPlayerSystems::BeginPlay()
 		N->RegisterPhone(PhoneData);
 		N->RegisterObjectives(Objectives);
 	}
+	if (UBRFootageSubsystem* F = UBRFootageSubsystem::Get(this)) F->RegisterList(FilmList);
 	PhoneView->SetStaticMesh(PhoneMesh);
 	Camcorder->Setup(this);
 	if (!IsRunningCommandlet() && FSlateApplication::IsInitialized() && GEngine->GameViewport)
@@ -108,6 +114,7 @@ void ABRPlayerSystems::BeginPlay()
 		Hud = SNew(SBRHud).Systems(this);
 		GEngine->GameViewport->AddViewportWidgetContent(Hud.ToSharedRef(), 5);
 		PhoneScreen = SNew(SBRPhoneScreen).Systems(this);
+		FootageMenu = SNew(SBRFootageMenu).Systems(this);
 		PhoneRenderer = MakeShared<FWidgetRenderer>(true);
 		PhoneTarget = NewObject<UTextureRenderTarget2D>(this);
 		PhoneTarget->ClearColor = FLinearColor::Black;
@@ -129,7 +136,8 @@ void ABRPlayerSystems::EndPlay(const EEndPlayReason::Type Reason)
 		if (Hud) GEngine->GameViewport->RemoveViewportWidgetContent(Hud.ToSharedRef());
 		if (DebugPanel) GEngine->GameViewport->RemoveViewportWidgetContent(DebugPanel.ToSharedRef());
 	}
-	Hud.Reset(); DebugPanel.Reset(); PhoneScreen.Reset(); PhoneRenderer.Reset();
+	Hud.Reset(); DebugPanel.Reset(); PhoneScreen.Reset(); FootageMenu.Reset(); PhoneRenderer.Reset();
+	if (UBRFootageSubsystem* F = UBRFootageSubsystem::Get(this)) { F->Finish(this); F->Close(); }
 	if (UBRNarrativeSubsystem* N = UBRNarrativeSubsystem::Get(this)) { N->OnObjectiveChanged.RemoveAll(this); N->OnMessageReceived.RemoveAll(this); N->OnStateReset.RemoveAll(this); N->OnStateRestored.RemoveAll(this); }
 	Super::EndPlay(Reason);
 }
@@ -163,10 +171,25 @@ void ABRPlayerSystems::BindPlayer(APawn* Pawn)
 			Bind(DebugAction, &ABRPlayerSystems::PressDebug);
 			Bind(MapAction, &ABRPlayerSystems::PressMap);
 			Bind(NightAction, &ABRPlayerSystems::PressNight);
+			Bind(FootageAction, &ABRPlayerSystems::PressFootage);
+			Bind(MicrophoneAction, &ABRPlayerSystems::PressMicrophone);
+			const auto Hold = [E, this](const UInputAction* A, void (ABRPlayerSystems::*Down)(), void (ABRPlayerSystems::*Up)())
+			{
+				if (!A) return;
+				E->BindAction(A, ETriggerEvent::Started, this, Down);
+				E->BindAction(A, ETriggerEvent::Completed, this, Up); E->BindAction(A, ETriggerEvent::Canceled, this, Up);
+			};
+			Hold(LeanLeftAction, &ABRPlayerSystems::PressLeanLeft, &ABRPlayerSystems::ReleaseLeanLeft);
+			Hold(LeanRightAction, &ABRPlayerSystems::PressLeanRight, &ABRPlayerSystems::ReleaseLeanRight);
 			Bind(CrouchAction, &ABRPlayerSystems::PressCrouch);
 			if (CrouchAction) { E->BindAction(CrouchAction, ETriggerEvent::Completed, this, &ABRPlayerSystems::ReleaseCrouch); E->BindAction(CrouchAction, ETriggerEvent::Canceled, this, &ABRPlayerSystems::ReleaseCrouch); }
 			if (ScrollAction) E->BindAction(ScrollAction, ETriggerEvent::Triggered, this, &ABRPlayerSystems::OnScroll);
 			if (LookAction) E->BindAction(LookAction, ETriggerEvent::Triggered, this, &ABRPlayerSystems::OnLook);
+			// lists can also be moved with the keys. The player cannot walk while the box is in the hands; in a conversation only the arrows do it
+			const auto Step = [this](FKey K, void (ABRPlayerSystems::*F)()) { InputComponent->BindKey(K, IE_Pressed, this, F).bConsumeInput = false; };
+			Step(EKeys::W, &ABRPlayerSystems::PressUpLetter); Step(EKeys::S, &ABRPlayerSystems::PressDownLetter);
+			Step(EKeys::A, &ABRPlayerSystems::PressLeft); Step(EKeys::D, &ABRPlayerSystems::PressRight); Step(EKeys::Left, &ABRPlayerSystems::PressLeft); Step(EKeys::Right, &ABRPlayerSystems::PressRight);
+			Step(EKeys::Up, &ABRPlayerSystems::PressUp); Step(EKeys::Down, &ABRPlayerSystems::PressDown);
 		}
 	}
 	if (!Pawn->FindComponentByClass<UBRFootstepComponent>())
@@ -192,6 +215,11 @@ void ABRPlayerSystems::BindPlayer(APawn* Pawn)
 		for (USpringArmComponent* A : Arms) Booms.Add(A, A->TargetOffset.Z);
 		if (const ABackroomsCharacter* B = Cast<ABackroomsCharacter>(Body)) EyeBase = B->GetFirstPersonCameraComponent()->GetRelativeLocation();
 		bEyeMoved = false;
+	}
+	if (PC->PlayerCameraManager && !Feel.IsValid())
+	{
+		Feel = Cast<UBRCameraFeel>(PC->PlayerCameraManager->AddNewCameraModifier(UBRCameraFeel::StaticClass()));
+		if (Feel.IsValid()) Feel->Camcorder = Camcorder;
 	}
 	if (bStartInFirstPerson) UseFirstPerson();
 }
@@ -273,13 +301,14 @@ void ABRPlayerSystems::BeginCapsule(ABRTimeCapsule* Tin)
 }
 
 /** Down from the eye. It is still in the hand; whoever needs both hands hides it while it lasts (UpdateView). */
-void ABRPlayerSystems::PutCamcorderAway() { if (Camcorder->IsRaised()) { Camcorder->SetRaised(false); UpdateZoom(); } }
+void ABRPlayerSystems::PutCamcorderAway() { if (Camcorder->IsRaised()) Camcorder->SetRaised(false); }
 bool ABRPlayerSystems::IsCamcorderRaised() const { return Camcorder->IsRaised(); }
 bool ABRPlayerSystems::IsCamcorderStowed() const { return Camcorder->IsStowed(); }
 bool ABRPlayerSystems::IsCamcorderEquipped() const { return Camcorder->IsEquipped(); }
 bool ABRPlayerSystems::IsViewfinder() const { return Camcorder->IsFullscreen() && Mode == EBRMode::Normal; }
 bool ABRPlayerSystems::IsNightView() const { return Camcorder->IsNight(); }
 bool ABRPlayerSystems::IsRecording() const { return Camcorder->IsRecording(); }
+bool ABRPlayerSystems::IsMicrophoneOn() const { return Camcorder->IsMicrophoneOn(); }
 float ABRPlayerSystems::GetZoom() const { return Camcorder->GetZoom(); }
 
 void ABRPlayerSystems::PlayItemSound(const UBRItemData* Item, bool bUp) const
@@ -323,6 +352,10 @@ void ABRPlayerSystems::SetMode(EBRMode NewMode)
 		Inspected = nullptr; InspectSource = nullptr; bReading = false;
 	}
 	if (Old == EBRMode::Capsule) Capsule->End();
+	if (Old == EBRMode::Footage) { Camcorder->SetReview(false); if (UBRFootageSubsystem* F = UBRFootageSubsystem::Get(this)) F->SetPlaying(false); }
+	const bool bClose = Mode == EBRMode::Inspect || Mode == EBRMode::Capsule;
+	ShowBody(!bClose);
+	if (bClose) Camcorder->Stow();
 	if (Old == EBRMode::Peephole && PC && BoundPawn.IsValid()) PC->SetViewTarget(BoundPawn.Get());
 	if (PC && (Old == EBRMode::Debug || Mode == EBRMode::Debug))
 	{
@@ -332,7 +365,28 @@ void ABRPlayerSystems::SetMode(EBRMode NewMode)
 		if (DebugPanel) DebugPanel->SetVisibility(bPanel ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed);
 	}
 	UpdatePawnInput();
-	UpdateZoom();
+	UpdateCamcorderKeys();
+	if (Old == EBRMode::Phone) if (UBRNarrativeSubsystem* N = UBRNarrativeSubsystem::Get(this)) N->RaiseEvent(TEXT("Phone.Closed"));
+}
+
+void ABRPlayerSystems::ShowBody(bool bShow)
+{
+	if (bShow)
+	{
+		for (const TWeakObjectPtr<UPrimitiveComponent>& P : HiddenBody) if (P.IsValid()) P->SetOwnerNoSee(false);
+		HiddenBody.Reset();
+		return;
+	}
+	APawn* Pawn = BoundPawn.Get();
+	if (!Pawn || HiddenBody.Num()) return;
+	const auto Hide = [this](const AActor* A)
+	{
+		TInlineComponentArray<UPrimitiveComponent*> All(A);
+		for (UPrimitiveComponent* P : All) if (P->IsVisible() && !P->bOwnerNoSee && !P->bOnlyOwnerSee) { P->SetOwnerNoSee(true); HiddenBody.Add(P); }
+	};
+	Hide(Pawn);
+	TArray<AActor*> Worn; Pawn->GetAttachedActors(Worn, true, true);
+	for (const AActor* A : Worn) Hide(A);
 }
 
 void ABRPlayerSystems::ReturnToGame() { SetMode(EBRMode::Normal); }
@@ -341,7 +395,7 @@ void ABRPlayerSystems::UpdatePawnInput()
 {
 	APawn* Pawn = BoundPawn.Get();
 	APlayerController* PC = Pawn ? Cast<APlayerController>(Pawn->GetController()) : nullptr;
-	const bool bBlock = bLockedByEvent || Mode == EBRMode::Inspect || Mode == EBRMode::Peephole || Mode == EBRMode::Debug || Mode == EBRMode::Capsule || Chore.IsValid();
+	const bool bBlock = bLockedByEvent || Mode == EBRMode::Inspect || Mode == EBRMode::Peephole || Mode == EBRMode::Debug || Mode == EBRMode::Capsule || Mode == EBRMode::Footage || Chore.IsValid();
 	if (!PC || bBlock == bPawnBlocked) return;
 	bPawnBlocked = bBlock;
 	if (bBlock)
@@ -364,6 +418,7 @@ void ABRPlayerSystems::PressPrimary()
 	{
 	case EBRMode::Inspect: if (bReading) bReading = false; else if (Inspected && Inspected->bCollectible) TakeInspected(); else ReturnToGame(); break;
 	case EBRMode::Capsule: Capsule->Primary(); break;
+	case EBRMode::Footage: SelectFootage(); break;
 	case EBRMode::Peephole: ReturnToGame(); break;
 	case EBRMode::Phone: if (PhoneScreen) { PhoneScreen->Select(); PhoneRedraw = 0.f; PlayUI(PhoneKeySound, 0.5f); } break;
 	case EBRMode::Normal:
@@ -379,6 +434,7 @@ void ABRPlayerSystems::PressSecondary()
 {
 	if (Mode == EBRMode::Inspect) RunInspectAction();
 	else if (Mode == EBRMode::Capsule) Capsule->Secondary();
+	else if (Mode == EBRMode::Footage) { if (FootageMenu) FootageMenu->SwitchList(); PlayUI(Camcorder->ButtonSound, 0.4f); }
 	else if (Mode == EBRMode::Normal && !bLockedByEvent && !Chore.IsValid() && Focus.IsValid()) Focus->Trigger(EBRInputSlot::Secondary, BoundPawn.Get());
 }
 
@@ -391,46 +447,111 @@ void ABRPlayerSystems::PressBack()
 	}
 	else if (Mode == EBRMode::Inspect && bReading) bReading = false;
 	else if (Mode == EBRMode::Capsule && Capsule->Back()) return;
+	else if (Mode == EBRMode::Footage) { PlayUI(Camcorder->ButtonSound, 0.4f); if (!FootageMenu || !FootageMenu->Back()) ReturnToGame(); }
 	else if (Mode != EBRMode::Normal) ReturnToGame();
 	else if (Chore.IsValid()) Chore->Cancel();
-	else if (Camcorder->IsRaised()) PressViewfinder();
+}
+
+bool ABRPlayerSystems::HasPhone() const
+{
+	const UBRNarrativeSubsystem* N = UBRNarrativeSubsystem::Get(this);
+	return PhoneItem.IsNone() || (N && N->HasItem(PhoneItem));
+}
+
+bool ABRPlayerSystems::IsFree() const
+{
+	return Mode == EBRMode::Normal && !bLockedByEvent && !Chore.IsValid() && !Dialogue->IsPlaying() && FadeAlpha < 0.05f && FadeTarget < 0.5f;
 }
 
 void ABRPlayerSystems::PressPhone()
 {
 	if (Mode == EBRMode::Phone) { ReturnToGame(); return; }
-	if (Mode != EBRMode::Normal || bLockedByEvent || Chore.IsValid()) return;
+	if (Mode != EBRMode::Normal || bLockedByEvent || Chore.IsValid() || !HasPhone()) return;
 	if (PhoneScreen) PhoneScreen->Open();
 	PlayUI(PhoneTakeSound, 0.6f);
 	PhoneRedraw = 0.f; NoticeTime = 0.f;
 	SetMode(EBRMode::Phone);
 }
 
+void ABRPlayerSystems::PressFootage()
+{
+	if (Mode == EBRMode::Footage) { ReturnToGame(); return; }
+	UBRFootageSubsystem* F = UBRFootageSubsystem::Get(this);
+	if (Mode != EBRMode::Normal || bLockedByEvent || Chore.IsValid() || Dialogue->IsChoosing() || !F || !FootageMenu || !Camcorder->IsEquipped() || Camcorder->IsStowed()) return;
+	F->Finish(this); // it cannot play and record at the same time
+	UseFirstPerson();
+	// right after filming something important it is what the player wants to see
+	FootageMenu->Open(F->GetSinceDone() < 8.f ? F->GetLast() : nullptr);
+	SetMode(EBRMode::Footage);
+	Camcorder->SetReview(true, FootageMenu);
+}
+
+void ABRPlayerSystems::MoveFootage(int32 X, int32 Y)
+{
+	if (Mode != EBRMode::Footage || !FootageMenu) return;
+	FootageMenu->Move(X, Y);
+	PlayUI(Camcorder->ButtonSound, 0.25f);
+}
+
+void ABRPlayerSystems::SelectFootage()
+{
+	if (!FootageMenu || Camcorder->GetReviewRise() < 1.f) return;
+	FootageMenu->Select();
+	PlayUI(Camcorder->ButtonSound, 0.5f);
+}
+
+FString ABRPlayerSystems::GetFootagePage() const { return Mode == EBRMode::Footage && FootageMenu ? FootageMenu->GetPage() : FString(); }
+
 void ABRPlayerSystems::PressCamcorder()
 {
 	// the same state as the right mouse button: at the eye, or low in the hand
 	if (Mode != EBRMode::Normal || bLockedByEvent || Chore.IsValid() || !Camcorder->IsEquipped()) return;
 	Camcorder->SetRaised(!Camcorder->IsRaised());
-	UpdateZoom();
+	UpdateCamcorderKeys();
 }
+
+void ABRPlayerSystems::UpdateCamcorderKeys()
+{
+	// a question, a scene or the phone need the same keys: they win
+	const bool bWant = Camcorder->IsRaised() && Mode == EBRMode::Normal && !bLockedByEvent && !Chore.IsValid() && !Dialogue->IsChoosing();
+	if (bWant == bCamcorderKeys) return;
+	bCamcorderKeys = bWant;
+	if (!bWant) { SetLean(false, false); SetLean(true, false); }
+	const APlayerController* PC = BoundPawn.IsValid() ? Cast<APlayerController>(BoundPawn->GetController()) : nullptr;
+	UEnhancedInputLocalPlayerSubsystem* S = PC ? ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer()) : nullptr;
+	if (!S || !CamcorderMapping) return;
+	// a key that is already down does not start anything new when the meaning of the keys changes
+	FModifyContextOptions O; O.bIgnoreAllPressedKeysUntilRelease = true;
+	if (bWant) S->AddMappingContext(CamcorderMapping, 10, O); else S->RemoveMappingContext(CamcorderMapping, O);
+}
+
+void ABRPlayerSystems::SetLean(bool bRight, bool bHeld) { Camcorder->SetLeanKey(bRight, bHeld && bCamcorderKeys); }
+
+void ABRPlayerSystems::PressMicrophone() { if (Mode == EBRMode::Normal && Camcorder->IsRaised()) Camcorder->ToggleMicrophone(); }
 
 void ABRPlayerSystems::PressViewfinder()
 {
-	if (Mode == EBRMode::Inspect || Mode == EBRMode::Peephole) { PressBack(); return; }
+	if (Mode == EBRMode::Inspect || Mode == EBRMode::Peephole || Mode == EBRMode::Capsule || Mode == EBRMode::Footage) { PressBack(); return; }
 	PressCamcorder();
 }
 
 void ABRPlayerSystems::PressRecord()
 {
+	if (Mode == EBRMode::Capsule) { Capsule->Primary(); return; } // the mouse button also answers, with the box in the hands
+	if (Mode == EBRMode::Footage) { SelectFootage(); return; }
 	// starts only at the eye; can be stopped anywhere
 	if (Mode == EBRMode::Normal && (Camcorder->IsRaised() || Camcorder->IsRecording())) Camcorder->ToggleRecord();
 }
+
+void ABRPlayerSystems::PressUp() { MoveFootage(0, -1); if (Mode == EBRMode::Capsule ? !Capsule->IsExamining() : Mode == EBRMode::Phone || (Mode == EBRMode::Normal && Dialogue->IsChoosing())) Scroll(1.f); }
+void ABRPlayerSystems::PressDown() { MoveFootage(0, 1); if (Mode == EBRMode::Capsule ? !Capsule->IsExamining() : Mode == EBRMode::Phone || (Mode == EBRMode::Normal && Dialogue->IsChoosing())) Scroll(-1.f); }
+void ABRPlayerSystems::PressUpLetter() { if (Mode == EBRMode::Capsule || Mode == EBRMode::Footage) PressUp(); }
+void ABRPlayerSystems::PressDownLetter() { if (Mode == EBRMode::Capsule || Mode == EBRMode::Footage) PressDown(); }
 
 void ABRPlayerSystems::PressNight()
 {
 	if (Mode != EBRMode::Normal || !Camcorder->IsRaised()) return;
 	Camcorder->ToggleNight();
-	UpdateZoom();
 }
 
 void ABRPlayerSystems::PressDebug()
@@ -454,9 +575,10 @@ void ABRPlayerSystems::Scroll(float D)
 	const int32 Step = D > 0 ? -1 : 1; // wheel up = previous option
 	if (Mode == EBRMode::Inspect) InspectZoom = FMath::Clamp(InspectZoom + 0.12f * FMath::Sign(D), 0.7f, 1.8f);
 	else if (Mode == EBRMode::Capsule) Capsule->Zoom(D);
+	else if (Mode == EBRMode::Footage) MoveFootage(Step, 0);
 	else if (Mode == EBRMode::Phone) { if (PhoneScreen) { PhoneScreen->Move(Step); PhoneRedraw = 0.f; PlayUI(PhoneKeySound, 0.3f); } }
 	else if (Mode == EBRMode::Normal && Dialogue->IsChoosing()) Dialogue->MoveSelection(Step);
-	else if (Mode == EBRMode::Normal && Camcorder->IsRaised()) { Camcorder->ZoomBy(D); UpdateZoom(); }
+	else if (Mode == EBRMode::Normal && Camcorder->IsRaised()) Camcorder->ZoomBy(D);
 }
 
 void ABRPlayerSystems::Look(FVector2D D)
@@ -556,6 +678,11 @@ void ABRPlayerSystems::HandleObjective(FBRObjective Objective, bool bCompleted)
 
 void ABRPlayerSystems::HandleMessage(FBRPhoneMessage Message)
 {
+	if (!HasPhone())
+	{
+		if (PhoneProp && PhoneBuzzSound) UGameplayStatics::PlaySoundAtLocation(this, PhoneBuzzSound, PhoneProp->GetActorLocation(), 1.f, 1.f, 0.f, PhoneProp->Attenuation);
+		return;
+	}
 	PlayUI(PhoneBuzzSound);
 	BuzzTime = 1.3f; PhoneRedraw = 0.f;
 	if (Mode != EBRMode::Phone) NoticeTime = 6.f;
@@ -568,11 +695,12 @@ void ABRPlayerSystems::HandleReset()
 	Dialogue->StopAll();
 	if (Chore.IsValid()) Chore->Cancel();
 	Hands->Stop(); Camcorder->Reset(); ApplyClothes();
+	if (UBRFootageSubsystem* F = UBRFootageSubsystem::Get(this)) F->HandleReset(this);
 	bLockedByEvent = false;
 	Eyelids = 0.f;
-	HintTime = ObjectivesTime = NoticeTime = BuzzTime = TitleTime = 0.f;
+	SkipTime = HintTime = ObjectivesTime = NoticeTime = BuzzTime = TitleTime = 0.f;
 	Fade(false, 0.f);
-	UpdatePawnInput(); UpdateZoom();
+	UpdatePawnInput(); UpdateCamcorderKeys();
 }
 
 void ABRPlayerSystems::RestartTests(bool bObjectsOnly)
@@ -624,23 +752,16 @@ void ABRPlayerSystems::UpdateFocus()
 	if (!Focus.IsValid() && AimAssist > 0.f && GetWorld()->SweepSingleByChannel(Hit, Start, End, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(AimAssist), Q)) Focus = Usable(Hit);
 }
 
-void ABRPlayerSystems::UpdateZoom()
+void ABRPlayerSystems::UpdatePicture()
 {
-	if (ZoomedCamera.IsValid()) { ZoomedCamera->SetFieldOfView(BaseFOV); ZoomedCamera.Reset(); }
-	if (IsViewfinder() && BoundPawn.IsValid())
-	{
-		TInlineComponentArray<UCameraComponent*> Cams(BoundPawn.Get());
-		for (UCameraComponent* C : Cams) if (C->IsActive())
-		{
-			BaseFOV = C->FieldOfView; ZoomedCamera = C;
-			C->SetFieldOfView(FMath::RadiansToDegrees(2.f * FMath::Atan(FMath::Tan(FMath::DegreesToRadians(BaseFOV * 0.5f)) / (Camcorder->GetZoom() * 1.15f))));
-			break;
-		}
-	}
 	FPostProcessSettings& S = Post->Settings;
-	const bool bInspect = Mode == EBRMode::Inspect || Mode == EBRMode::Capsule, bView = IsViewfinder();
+	const bool bInspect = Mode == EBRMode::Inspect || Mode == EBRMode::Capsule;
 	S = FPostProcessSettings();
-	Post->bEnabled = bInspect || bView;
+	// the picture of the camcorder goes only to the eyes of the player: a post process in the world would also change what its own small screen shows
+	FPostProcessSettings Film;
+	const APlayerController* C = GetWorld()->GetFirstPlayerController();
+	if (!bInspect && C && C->PlayerCameraManager && Camcorder->ApplyPicture(Film)) C->PlayerCameraManager->AddCachedPPBlend(Film, 1.f);
+	Post->bEnabled = bInspect;
 	if (bInspect)
 	{
 		// depth of field would also blur the object, because it is so close: a material blurs only what is behind it
@@ -649,8 +770,6 @@ void ABRPlayerSystems::UpdateZoom()
 		S.bOverride_VignetteIntensity = true; S.VignetteIntensity = 0.9f;
 		S.bOverride_MotionBlurAmount = true; S.MotionBlurAmount = 0.f;
 	}
-	if (bView)
-		Camcorder->ApplyPicture(S);
 }
 
 void ABRPlayerSystems::UpdateView(float DeltaSeconds)
@@ -682,9 +801,10 @@ void ABRPlayerSystems::UpdateView(float DeltaSeconds)
 		const FVector Dir = GetActorForwardVector();
 		if (GetWorld()->SweepSingleByChannel(Hit, GetActorLocation(), GetActorLocation() + Dir * 48.f, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(3.f), Q))
 			Dist *= FMath::Clamp(Hit.Distance / 48.f, 0.55f, 1.f);
-		const float Scale = Dist * Tan * (9.f / 16.f) * 0.62f * InspectZoom / Radius;
+		// never so big that its front goes through the lens of the camera (long and flat things while they turn)
+		const float Scale = FMath::Min(Dist * Tan * (9.f / 16.f) * 0.58f * InspectZoom, Dist - GNearClippingPlane - 1.5f) / Radius;
 		InspectRotation = FMath::QInterpTo(InspectRotation, InspectTarget, DeltaSeconds, 14.f);
-		InspectPivot->SetRelativeLocationAndRotation(FVector(Dist, 0, 0), InspectRotation);
+		InspectPivot->SetRelativeLocationAndRotation(FVector(Dist, 0, Dist * Tan * 0.07f), InspectRotation); // above the text
 		InspectPivot->SetRelativeScale3D(FVector(Scale));
 		InspectLamp->SetRelativeLocation(FVector(Dist * 0.1f, -Dist * 0.55f, Dist * 0.6f));
 		InspectLamp->SetIntensity(InspectLight * FMath::Square(Dist / 30.f));
@@ -706,12 +826,12 @@ void ABRPlayerSystems::UpdateView(float DeltaSeconds)
 	if (!C) return;
 	FTransform View(Cam->GetCameraRotation(), Cam->GetCameraLocation());
 	const ABackroomsCharacter* B = Cast<ABackroomsCharacter>(C);
-	if (B && !B->GetFirstPersonCameraComponent()->IsActive()) View = FTransform(C->GetControlRotation(), B->GetFirstPersonCameraComponent()->GetComponentLocation());
-	const bool bWas = Camcorder->IsFullscreen();
+	const bool bFirst = !B || B->GetFirstPersonCameraComponent()->IsActive();
+	if (!bFirst) View = FTransform(C->GetControlRotation(), B->GetFirstPersonCameraComponent()->GetComponentLocation());
 	// owned = in the hand, always: also after loading a game or restarting the tests
 	if (const UBRNarrativeSubsystem* N = UBRNarrativeSubsystem::Get(this)) if (N->HasItem(CamcorderItem) != Camcorder->IsEquipped()) Camcorder->SetEquipped(!Camcorder->IsEquipped());
-	Camcorder->Update(Hands, View, Pawn, Mode == EBRMode::Phone || Mode == EBRMode::Inspect || Mode == EBRMode::Capsule || Mode == EBRMode::Peephole || bLockedByEvent || Chore.IsValid(), DeltaSeconds);
-	if (bWas != Camcorder->IsFullscreen()) UpdateZoom();
+	Camcorder->Update(Hands, View, Pawn, bFirst, Mode == EBRMode::Phone || Mode == EBRMode::Inspect || Mode == EBRMode::Capsule || Mode == EBRMode::Peephole || bLockedByEvent || Chore.IsValid(), DeltaSeconds);
+	Microphone->Advance(Camcorder->IsMicrophoneOn() && IsViewfinder(), DeltaSeconds);
 	Hands->Update(C->GetMesh(), View, DeltaSeconds);
 }
 
@@ -722,6 +842,7 @@ void ABRPlayerSystems::Tick(float DeltaSeconds)
 	if (Pawn && Pawn != BoundPawn.Get()) BindPlayer(Pawn);
 
 	HintTime = FMath::Max(0.f, HintTime - DeltaSeconds);
+	SkipTime = FMath::Max(0.f, SkipTime - DeltaSeconds);
 	ObjectivesTime = FMath::Max(0.f, ObjectivesTime - DeltaSeconds);
 	NoticeTime = FMath::Max(0.f, NoticeTime - DeltaSeconds);
 	BuzzTime = FMath::Max(0.f, BuzzTime - DeltaSeconds);
@@ -729,8 +850,12 @@ void ABRPlayerSystems::Tick(float DeltaSeconds)
 	if (FadeSpeed > 0.f) FadeAlpha = FMath::FInterpConstantTo(FadeAlpha, FadeTarget, DeltaSeconds, FadeSpeed);
 
 	UpdateCrouch(DeltaSeconds);
+	if (Mode == EBRMode::Footage && (bLockedByEvent || !Camcorder->IsEquipped())) ReturnToGame();
 	UpdateFocus();
 	UpdateView(DeltaSeconds);
+	if (UBRFootageSubsystem* F = UBRFootageSubsystem::Get(this)) F->Update(this, DeltaSeconds);
+	UpdateCamcorderKeys();
+	UpdatePicture();
 
 	PhoneRedraw -= DeltaSeconds;
 	if (PhoneRaise > 0.02f && PhoneRedraw <= 0.f && PhoneRenderer && PhoneTarget)

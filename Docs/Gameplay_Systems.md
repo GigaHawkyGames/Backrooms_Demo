@@ -1,6 +1,8 @@
 # Sistemas de gameplay: guia curto
 
-Nível de testes: `/Game/Backrooms/Maps/Test/L_Gameplay_Test`. Estado, testes e limitações: [Gameplay_Development_Report.md](Gameplay_Development_Report.md).
+> **30 de dezembro de 2026 (V6).** Loiça, maçã e gravação em disco desligadas; câmara de filmar nova; escolha da cápsula dentro da própria vista; corpo escondido durante a inspeção; visual automático por local e hora. Estado e controlos na secção 0 de `Chapter1_Phase01_Report.md`. Onde este guia disser outra coisa, vale o relatório.
+
+Nível de testes: `/Game/Backrooms/Maps/Chapter1/L_Gameplay_Test`. Estado, testes e limitações: [Gameplay_Development_Report.md](Gameplay_Development_Report.md).
 
 ## Controlos
 
@@ -12,8 +14,11 @@ Nível de testes: `/Game/Backrooms/Maps/Test/L_Gameplay_Test`. Estado, testes e 
 | F | Segunda ação (bater à porta, abrir ou virar o objeto) |
 | Q | Voltar, sair, parar uma tarefa a meio |
 | P | Telemóvel |
-| V ou botão direito | Câmara de filmar: levantar até aos olhos, ou baixar. As duas teclas fazem o mesmo |
-| Botão esquerdo / roda / N | Com ela nos olhos: gravar / zoom / visão noturna. Parar a gravação funciona sempre |
+| Botão direito | Câmara de filmar: levantar até aos olhos, ou baixar |
+| R | Gravações da câmara: abrir ou fechar o menu |
+| Botão esquerdo / roda | Com ela nos olhos: gravar / zoom |
+| F / V | Com ela nos olhos: visão noturna / microfone direcional |
+| Q / E (manter) | Com ela nos olhos: inclinar para a esquerda / direita |
 | J | Objetivos |
 | M | Mapa, depois de o apanhares na cápsula |
 | F6 | Painel de depuração (só com `Debug Panel` ligado) |
@@ -79,6 +84,27 @@ Nível de testes: `/Game/Backrooms/Maps/Test/L_Gameplay_Test`. Estado, testes e 
 - **Agachar:** `Crouch Speed` (90 cm/s), `Crouch Height` (116 cm) e `Crouch Toggle` (carregar uma vez em vez de manter), no `BP_PlayerSystems`. A pose é calculada por cima da animação de andar; os valores estão em `Crouch`, no `ABP_Locomotion_8Dir_v005`. As tarefas e o óculo põem-no de pé.
 - **Portas e gavetas:** cada uma (`BP_CabinetDoor`, `BP_Drawer`, `BP_Door…`) para antes de atravessar outra. Duas portas de armário lado a lado precisam das dobradiças nos lados de fora.
 
+## Câmara de filmar V2
+
+- **Teclas:** `IMC_Camcorder` só está ativo com a câmara levantada e passa à frente do `IMC_Gameplay`. Em baixo, Q, E e F fazem o de sempre.
+- **Onde se ajusta:** componente `Camcorder` do `BP_PlayerSystems` (subida, inclinação, movimento, imagem) e `Microphone` (alcance, volumes, compressor).
+- **Código:** `BRCamcorder` (estado, ecrã, inclinação), `BRCameraFeel` (movimento da vista), `BRMicrophone` (som), `BRHands` (mão e corpo).
+- **Luz:** sai da frente da câmara (`Light Lumens`, `Light Reach`). A lanterna da cabeça da personagem fica desligada (`No Head Lamp`).
+- **Texturas sem marcas:** `Modelos_v5/Scripts/sem_marca.py`, depois `ue_v8.py`.
+- **Pistas futuras:** `UBRMicrophoneComponent` tem `GetAim(local)`: 1 quando o microfone aponta para esse sítio, 0 se não.
+- **Zona de testes:** 20. CAMCORDER. Detalhes e medições na secção 0 do [relatório](Gameplay_Development_Report.md).
+
+## Momentos relevantes e menu de gravações
+
+- **O que acontece:** com a câmara levantada, um `BRFilmPoint` à vista põe a câmara a gravar sozinha e o círculo vermelho enche no sentido dos ponteiros do relógio. Fora da imagem o círculo para. Ao fim de 2,5 s fora (0,6 s com a câmara em baixo) perde-se e recomeça do zero.
+- **Pôr um momento novo:** 1) no `DA_Film_Test` (ou numa lista nova, tipo `BRFilmList`), acrescenta `Id`, `Title` e `Seconds`; 2) arrasta um `BRFilmPoint` para cima do objeto e dá-lhe o mesmo `Id`, o `Radius` e a `Max Distance`; 3) no `PlayerSystems` do mapa, `Film List` aponta para a lista.
+- **Ligar à história:** o ponto aceita `Conditions`, `Set Flags` e `Raise Event`. Há sempre os eventos `Film.<Id>.Start` e `Film.<Id>.Done`, e a flag `Film.<Id>` fica a 1.
+- **Menu:** R (`IA_Footage`, no `IMC_Gameplay`). Momentos por gravar aparecem com «?». Logo a seguir a gravar um momento, o R abre esse vídeo.
+- **Qualidade:** as imagens têm o tamanho que o jogo desenha no visor, até 1920 × 1080, a 30 por segundo, sem som. Com a câmara em baixo grava-se o que o ecrã pequeno mostra (800 × 450). No menu, `M_Camcorder_Playback` e o `BRCameraFeel` desligam o segundo tratamento de cor.
+- **Onde ficam:** em `Saved/CamcorderTemp`, só enquanto o jogo está aberto (200 a 450 MB por minuto). Apagam-se ao fechar, ou ao abrir se o jogo tiver ido abaixo. Gravações próprias: 2 min cada, 24 no total, 6 GB; a mais antiga sai. Com menos de 4 GB livres no disco, não guarda imagens.
+- **Onde se ajusta a animação:** componente `Camcorder` do `BP_PlayerSystems`: `Review`, `Review Rise`, `Review Stay`, `Review Close`, `Review Fill`, `Review Nod`.
+- **Código:** `BRFootage` (pontos, vídeo, listas) e `BRFootageMenu` (desenho do menu).
+
 ## Gravação
 
 `SaveState` e `LoadState`, no `UBRNarrativeSubsystem`, guardam a história, os objetos, as posições e o tempo que falta nas esperas. `HasSave` diz se existe gravação. Ainda não há menu.
@@ -90,6 +116,8 @@ Scripts em `D:\_Blender&Assets\Blender\Gameplay\Scripts\`:
 - `ue_assets.py` (base) e depois `ue_v3.py` (tudo o que é desta fase) criam ou atualizam os assets. `v3_maos.py` tem as animações das mãos e `nivel_v3.py` as zonas novas. `ue_nivel.py` e depois `ue_nav.py` refazem o nível de testes. **Tudo o que for alterado à mão no `L_Gameplay_Test` perde-se.**
 - `ue_v4.py` corre depois do `ue_v3.py` e aplica a V4 (sons, caneca, mãos, pernas, despertar). Correr outra vez o `ue_v3.py` sozinho desfaz parte da V4.
 - Depois do `ue_v4.py`, a V5: `agachar/ue_cr4.py`, `agachar/ue_abp5.py` e `ue_v5.py`, por esta ordem. O `ue_abp5.py` corre sempre que o `CR_FootGround_v004` for refeito.
+- Câmara V2: `ue_v7.py` (assets), depois `ue_zona7.py` (zona 20), depois do nível refeito. Testes em `teste_v7.py`.
+- Gravações da câmara: `ue_v9.py` (tecla R e lista), depois `ue_zona9.py` (cinco momentos na zona 20). Depois `ue_v10.py` (material da reprodução). Testes em `teste_v9.py`; qualidade em `teste_v9_qual.py`.
 - `ue_teste.py` corre os testes em jogo (com `teste_v3.py`, `teste_v4.py` e `teste_v5.py`). Com `BR_LADO=1` também fotografa a personagem de fora. `correr/jg.sh` fá-lo no jogo a sério, fora do editor, na resolução que se quiser.
 - `correr/fila.sh` corre vários grupos, um jogo de cada vez. `correr/tudo.sh` importa e refaz o nível. `correr/pack.sh` faz a versão empacotada só do nível de testes.
 - `ue_fotos.py` trata das fotografias; `ue_usos.py` das permissões dos materiais. Os sons são tratados em `../Audio_v3/trabalho/` (`sons_v3.py`, depois `polir.py`, depois `creditos.py`).
